@@ -1,0 +1,180 @@
+import { defineSchema, defineTable } from "convex/server";
+import { authTables } from "@convex-dev/auth/server";
+import { v } from "convex/values";
+
+export const market = v.union(
+  v.literal("deriv"),
+  v.literal("us"),
+  v.literal("nse"),
+  v.literal("crypto"),
+);
+
+export const horizon = v.union(
+  v.literal("4h"),
+  v.literal("1d"),
+  v.literal("1w"),
+  v.literal("1m"),
+  v.literal("1y"),
+);
+
+export const interval = v.union(v.literal("5m"), v.literal("1h"), v.literal("1d"));
+
+export const side = v.union(v.literal("buy"), v.literal("sell"), v.literal("neutral"));
+
+export const signalStatus = v.union(
+  v.literal("active"),
+  v.literal("won"),
+  v.literal("lost"),
+  v.literal("expired"),
+  v.literal("closed"),
+);
+
+export const role = v.union(
+  v.literal("superadmin"),
+  v.literal("admin"),
+  v.literal("trader"),
+);
+
+export const accessStatus = v.union(
+  v.literal("pending"),
+  v.literal("approved"),
+  v.literal("revoked"),
+);
+
+export const analytics = v.object({
+  reasons: v.optional(v.array(v.string())),
+  rsi: v.optional(v.number()),
+  trend: v.optional(v.string()),
+  atrPct: v.optional(v.number()),
+  regime: v.optional(v.string()),
+  rank: v.optional(v.number()),
+  rankOf: v.optional(v.number()),
+  score: v.optional(v.number()),
+  expectedUpsidePct: v.optional(v.number()),
+  expectedDrawdownPct: v.optional(v.number()),
+});
+
+export const track = v.object({
+  name: v.string(),
+  current: v.number(),
+  required: v.number(),
+  unit: v.string(),
+  note: v.optional(v.string()),
+});
+
+export default defineSchema({
+  ...authTables,
+
+  // Who may use the platform. One row per signed-up user.
+  profiles: defineTable({
+    userId: v.id("users"),
+    email: v.string(),
+    name: v.optional(v.string()),
+    role,
+    status: accessStatus,
+    createdAt: v.number(),
+    decidedBy: v.optional(v.string()),
+    decidedAt: v.optional(v.number()),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_email", ["email"])
+    .index("by_status", ["status"]),
+
+  // Emails an admin approved before the person signed up.
+  invites: defineTable({
+    email: v.string(),
+    role,
+    invitedBy: v.string(),
+    createdAt: v.number(),
+  }).index("by_email", ["email"]),
+
+  // Each trader's capital and risk rules, used to size every trade.
+  settings: defineTable({
+    userId: v.id("users"),
+    capitalUsd: v.number(),
+    capitalKes: v.number(),
+    riskPct: v.number(),
+    maxPositionPct: v.number(),
+    derivMultiplier: v.number(),
+    defaultMarket: v.string(),
+    defaultTimeframe: v.string(),
+  }).index("by_userId", ["userId"]),
+
+  instruments: defineTable({
+    key: v.string(), // "<market>:<symbol>"
+    market,
+    symbol: v.string(),
+    name: v.string(),
+    currency: v.string(),
+    lastPrice: v.optional(v.number()),
+    lastTime: v.optional(v.number()),
+    prevClose: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_market", ["market"]),
+
+  candles: defineTable({
+    instrumentKey: v.string(),
+    interval,
+    t: v.number(), // bucket open time, ms
+    o: v.number(),
+    h: v.number(),
+    l: v.number(),
+    c: v.number(),
+    v: v.optional(v.number()),
+    firstT: v.optional(v.number()), // earliest source candle in a rollup
+    lastT: v.optional(v.number()), // latest source candle in a rollup
+  }).index("by_inst_interval_t", ["instrumentKey", "interval", "t"]),
+
+  signals: defineTable({
+    externalId: v.string(),
+    source: v.union(v.literal("mt5"), v.literal("stock-ai")),
+    instrumentKey: v.string(),
+    market,
+    symbol: v.string(),
+    side,
+    action: v.string(), // BUY, SELL, EXIT, HOLD, AVOID, WAIT
+    strategy: v.string(),
+    entry: v.number(),
+    stop: v.optional(v.number()),
+    target1: v.optional(v.number()),
+    target2: v.optional(v.number()),
+    confidence: v.number(), // 0-100
+    confidenceNote: v.optional(v.string()),
+    horizon,
+    holdLabel: v.string(),
+    validFrom: v.number(),
+    validUntil: v.number(),
+    currency: v.string(),
+    analytics,
+    status: signalStatus,
+    outcomePrice: v.optional(v.number()),
+    outcomeR: v.optional(v.number()),
+    closedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_externalId", ["externalId"])
+    .index("by_status_market", ["status", "market"])
+    .index("by_instrument", ["instrumentKey", "createdAt"])
+    .index("by_market_closed", ["market", "closedAt"]),
+
+  // How far each market is from passing its validation test.
+  readiness: defineTable({
+    market,
+    stage: v.string(),
+    percent: v.number(),
+    decision: v.union(
+      v.literal("not_started"),
+      v.literal("continue"),
+      v.literal("pass"),
+      v.literal("fail"),
+    ),
+    etaDate: v.optional(v.number()),
+    criteria: v.string(),
+    tracks: v.array(track),
+    notes: v.array(v.string()),
+    updatedAt: v.number(),
+  }).index("by_market", ["market"]),
+});

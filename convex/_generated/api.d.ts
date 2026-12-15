@@ -1,0 +1,51 @@
+/* eslint-disable */
+/**
+ * Generated `api` utility.
+ *
+ * THIS CODE IS AUTOMATICALLY GENERATED.
+ *
+ * To regenerate, run `npx convex dev`.
+ * @module
+ */
+
+import type * as auth from "../auth.js";
+import type * as candles from "../candles.js";
+import type * as crons from "../crons.js";
+import type * as http from "../http.js";
+import type * as ingest from "../ingest.js";
+import type * as maintenance from "../maintenance.js";
+import type * as markets from "../markets.js";
+import type * as signals from "../signals.js";
+import type * as users from "../users.js";
+import type * as lib_access from "../lib/access.js";
+
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
+
+declare const fullApi: ApiFromModules<{
+  "auth": typeof auth;
+  "candles": typeof candles;
+  "crons": typeof crons;
+  "http": typeof http;
+  "ingest": typeof ingest;
+  "maintenance": typeof maintenance;
+  "markets": typeof markets;
+  "signals": typeof signals;
+  "users": typeof users;
+  "lib/access": typeof lib_access;
+}>;
+
+export declare const api: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "public">
+>;
+
+export declare const internal: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "internal">
+>;
+
+export declare const components: {};

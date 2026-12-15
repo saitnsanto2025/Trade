@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Trade Desk
 
-## Getting Started
+The web platform for both trading bots. One desk for four markets:
 
-First, run the development server:
+| Market | Source | Style |
+| --- | --- | --- |
+| Deriv | `mt5` bot (Go), live 5-minute candles | Intraday scalps, up to 4 hours |
+| US stocks | `Data-collector` nightly job (Python) | 5-session swing trades |
+| NSE Kenya | `Data-collector` nightly job | 60-session position trades |
+| Crypto | `Data-collector` nightly job | 20- and 90-day trades on Binance USDT pairs |
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+For every signal it shows the entry, stop loss, take profits, holding period and exit date. It also shows the model's confidence and the reasons behind the signal. The position size is worked out from each trader's own capital and risk per trade. Buys are green and sells are red.
+
+Each market also shows how far it is through validation, with an estimated date. Until a market passes, its signals are marked as paper trades.
+
+Built with Next.js, Convex and Convex Auth. Charts use TradingView's open-source Lightweight Charts.
+
+## How data flows
+
+```
+mt5 bot ──────────┐  POST /ingest (Bearer INGEST_SECRET)
+                  ├──────────────────────────────►  Convex  ◄──── Next.js app (signed-in, approved users)
+Data-collector ───┘     signals, candles, outcomes, readiness
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **mt5**: `internal/platform` posts every new signal (at most one live signal per symbol). It also posts each closed 5-minute candle, follows each signal to its stop, target or 4-hour limit, and reports validation progress. Validation means 200 resolved signals that make money after costs, overall and in both halves.
+- **Data-collector**: `app/publish_to_platform.py` runs at the end of every nightly job. It sends the trade plan (BUY / HOLD / EXIT / AVOID / WAIT), daily candles, closed-trade results, and validation progress from the forward-validation ledgers.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Access
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `ephraimlichuma.w@gmail.com` becomes **super admin** when that address signs up. Sign up with it right after the first deploy. Convex Auth allows one account per email, so nobody else can take it afterwards.
+- Everyone else who signs up waits for approval. Admins approve or remove people, or give an email access before that person signs up, from **People** in the top bar.
+- Only the super admin can make or remove admins.
 
-## Learn More
+## Deploy (one time)
 
-To learn more about Next.js, take a look at the following resources:
+You need the deploy key for the `hushed-cheetah-898` Convex deployment. Get it from the Convex dashboard → project → Settings → **Deploy keys** → Generate production deploy key.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. **Generate secrets** (on any computer with Node 20+):
+   ```bash
+   npm install
+   node scripts/generate-secrets.mjs
+   ```
+2. **Convex dashboard → Settings → Environment Variables**, add:
+   - `JWT_PRIVATE_KEY` and `JWKS`, from step 1
+   - `INGEST_SECRET`, from step 1
+   - `SITE_URL`, the site's URL once Vercel gives you one (e.g. `https://trade-desk.vercel.app`)
+   - `SUPERADMIN_EMAIL`, optional; defaults to `ephraimlichuma.w@gmail.com`
+3. **Vercel**: import this repo. Under Environment Variables, add `CONVEX_DEPLOY_KEY` (the deploy key). `vercel.json` already sets the build command to `npx convex deploy --cmd 'npm run build'`. That pushes the backend and builds the site, and sets `NEXT_PUBLIC_CONVEX_URL` automatically.
+4. **Delete the old data** left in the Convex project from the earlier Data-collector table (`stockPrices`): Convex dashboard → Functions → `maintenance:purgeLegacyData` → Run. It repeats until the table is empty and can't be undone. Then delete the empty table from the Data page.
+5. **Sign up** on the site with the super admin email.
+6. **Connect the bots** with the `INGEST_SECRET` value as `PLATFORM_INGEST_SECRET`:
+   - mt5: environment variable `PLATFORM_INGEST_SECRET` (and `platform.enabled: true` in `config.yaml`, already on)
+   - Data-collector: add `PLATFORM_INGEST_SECRET=...` to `stock-ai/.env.local` on the machine that runs the nightly jobs
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   Both bots post to `https://hushed-cheetah-898.convex.site` by default. Set `PLATFORM_URL` to change it.
 
-## Deploy on Vercel
+## Develop
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm install
+npx convex dev      # needs a Convex login; regenerates convex/_generated
+npm run dev
+npm test            # backend, sizing and bot-payload contract tests (no network needed)
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`tests/contract.test.ts` replays payloads captured from both bots' own test suites through the real `/ingest` endpoint. If a bot's payload format drifts, this test fails.
+
+## Ingest API
+
+`POST https://<deployment>.convex.site/ingest` with `Authorization: Bearer <INGEST_SECRET>`.
+
+```jsonc
+{ "kind": "signals", "source": "mt5" | "stock-ai", "items": [...], "snapshotMarkets": ["crypto"] }
+{ "kind": "candles", "instrument": {"market","symbol","name","currency"}, "interval": "5m" | "1d", "candles": [{"t","o","h","l","c","v"}] }
+{ "kind": "outcomes", "items": [{"externalId","status","outcomePrice","outcomeR","closedAt"}] }
+{ "kind": "readiness", "items": [{"market","stage","percent","decision","etaDate","criteria","tracks","notes"}] }
+```
+
+Times are Unix seconds. Field-level validators are in `convex/ingest.ts`. 5-minute candles are rolled up into hourly and daily bars on arrival. 5-minute bars are kept for 45 days and hourly bars for two years.

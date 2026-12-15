@@ -1,0 +1,980 @@
+[
+ {
+  "kind": "candles",
+  "instrument": {
+   "market": "crypto",
+   "symbol": "SOLUSDT",
+   "currency": "USDT"
+  },
+  "interval": "1d",
+  "candles": [
+   {
+    "t": 1794787200,
+    "o": 480.0,
+    "h": 481.0,
+    "l": 479.0,
+    "c": 480.5,
+    "v": 100.0
+   },
+   {
+    "t": 1794873600,
+    "o": 481.0,
+    "h": 482.0,
+    "l": 480.0,
+    "c": 481.5,
+    "v": 100.0
+   },
+   {
+    "t": 1794960000,
+    "o": 482.0,
+    "h": 483.0,
+    "l": 481.0,
+    "c": 482.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795046400,
+    "o": 483.0,
+    "h": 484.0,
+    "l": 482.0,
+    "c": 483.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795132800,
+    "o": 484.0,
+    "h": 485.0,
+    "l": 483.0,
+    "c": 484.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795219200,
+    "o": 485.0,
+    "h": 486.0,
+    "l": 484.0,
+    "c": 485.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795305600,
+    "o": 486.0,
+    "h": 487.0,
+    "l": 485.0,
+    "c": 486.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795392000,
+    "o": 487.0,
+    "h": 488.0,
+    "l": 486.0,
+    "c": 487.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795478400,
+    "o": 488.0,
+    "h": 489.0,
+    "l": 487.0,
+    "c": 488.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795564800,
+    "o": 489.0,
+    "h": 490.0,
+    "l": 488.0,
+    "c": 489.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795651200,
+    "o": 490.0,
+    "h": 491.0,
+    "l": 489.0,
+    "c": 490.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795737600,
+    "o": 491.0,
+    "h": 492.0,
+    "l": 490.0,
+    "c": 491.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795824000,
+    "o": 492.0,
+    "h": 493.0,
+    "l": 491.0,
+    "c": 492.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795910400,
+    "o": 493.0,
+    "h": 494.0,
+    "l": 492.0,
+    "c": 493.5,
+    "v": 100.0
+   },
+   {
+    "t": 1795996800,
+    "o": 494.0,
+    "h": 495.0,
+    "l": 493.0,
+    "c": 494.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796083200,
+    "o": 495.0,
+    "h": 496.0,
+    "l": 494.0,
+    "c": 495.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796169600,
+    "o": 496.0,
+    "h": 497.0,
+    "l": 495.0,
+    "c": 496.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796256000,
+    "o": 497.0,
+    "h": 498.0,
+    "l": 496.0,
+    "c": 497.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796342400,
+    "o": 498.0,
+    "h": 499.0,
+    "l": 497.0,
+    "c": 498.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796428800,
+    "o": 499.0,
+    "h": 500.0,
+    "l": 498.0,
+    "c": 499.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796515200,
+    "o": 500.0,
+    "h": 501.0,
+    "l": 499.0,
+    "c": 500.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796601600,
+    "o": 501.0,
+    "h": 502.0,
+    "l": 500.0,
+    "c": 501.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796688000,
+    "o": 502.0,
+    "h": 503.0,
+    "l": 501.0,
+    "c": 502.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796774400,
+    "o": 503.0,
+    "h": 504.0,
+    "l": 502.0,
+    "c": 503.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796860800,
+    "o": 504.0,
+    "h": 505.0,
+    "l": 503.0,
+    "c": 504.5,
+    "v": 100.0
+   },
+   {
+    "t": 1796947200,
+    "o": 505.0,
+    "h": 506.0,
+    "l": 504.0,
+    "c": 505.5,
+    "v": 100.0
+   },
+   {
+    "t": 1797033600,
+    "o": 506.0,
+    "h": 507.0,
+    "l": 505.0,
+    "c": 506.5,
+    "v": 100.0
+   },
+   {
+    "t": 1797120000,
+    "o": 507.0,
+    "h": 508.0,
+    "l": 506.0,
+    "c": 507.5,
+    "v": 100.0
+   },
+   {
+    "t": 1797206400,
+    "o": 508.0,
+    "h": 509.0,
+    "l": 507.0,
+    "c": 508.5,
+    "v": 100.0
+   },
+   {
+    "t": 1797292800,
+    "o": 509.0,
+    "h": 510.0,
+    "l": 508.0,
+    "c": 509.5,
+    "v": 100.0
+   }
+  ]
+ },
+ {
+  "kind": "candles",
+  "instrument": {
+   "market": "nse",
+   "symbol": "IMH",
+   "currency": "KES",
+   "name": "I&M Group"
+  },
+  "interval": "1d",
+  "candles": [
+   {
+    "t": 1781913600,
+    "o": 190.0,
+    "h": 191.0,
+    "l": 189.0,
+    "c": 190.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782000000,
+    "o": 191.0,
+    "h": 192.0,
+    "l": 190.0,
+    "c": 191.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782086400,
+    "o": 192.0,
+    "h": 193.0,
+    "l": 191.0,
+    "c": 192.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782172800,
+    "o": 193.0,
+    "h": 194.0,
+    "l": 192.0,
+    "c": 193.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782259200,
+    "o": 194.0,
+    "h": 195.0,
+    "l": 193.0,
+    "c": 194.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782345600,
+    "o": 195.0,
+    "h": 196.0,
+    "l": 194.0,
+    "c": 195.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782432000,
+    "o": 196.0,
+    "h": 197.0,
+    "l": 195.0,
+    "c": 196.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782518400,
+    "o": 197.0,
+    "h": 198.0,
+    "l": 196.0,
+    "c": 197.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782604800,
+    "o": 198.0,
+    "h": 199.0,
+    "l": 197.0,
+    "c": 198.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782691200,
+    "o": 199.0,
+    "h": 200.0,
+    "l": 198.0,
+    "c": 199.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782777600,
+    "o": 200.0,
+    "h": 201.0,
+    "l": 199.0,
+    "c": 200.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782864000,
+    "o": 201.0,
+    "h": 202.0,
+    "l": 200.0,
+    "c": 201.5,
+    "v": 100.0
+   },
+   {
+    "t": 1782950400,
+    "o": 202.0,
+    "h": 203.0,
+    "l": 201.0,
+    "c": 202.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783036800,
+    "o": 203.0,
+    "h": 204.0,
+    "l": 202.0,
+    "c": 203.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783123200,
+    "o": 204.0,
+    "h": 205.0,
+    "l": 203.0,
+    "c": 204.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783209600,
+    "o": 205.0,
+    "h": 206.0,
+    "l": 204.0,
+    "c": 205.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783296000,
+    "o": 206.0,
+    "h": 207.0,
+    "l": 205.0,
+    "c": 206.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783382400,
+    "o": 207.0,
+    "h": 208.0,
+    "l": 206.0,
+    "c": 207.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783468800,
+    "o": 208.0,
+    "h": 209.0,
+    "l": 207.0,
+    "c": 208.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783555200,
+    "o": 209.0,
+    "h": 210.0,
+    "l": 208.0,
+    "c": 209.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783641600,
+    "o": 210.0,
+    "h": 211.0,
+    "l": 209.0,
+    "c": 210.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783728000,
+    "o": 211.0,
+    "h": 212.0,
+    "l": 210.0,
+    "c": 211.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783814400,
+    "o": 212.0,
+    "h": 213.0,
+    "l": 211.0,
+    "c": 212.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783900800,
+    "o": 213.0,
+    "h": 214.0,
+    "l": 212.0,
+    "c": 213.5,
+    "v": 100.0
+   },
+   {
+    "t": 1783987200,
+    "o": 214.0,
+    "h": 215.0,
+    "l": 213.0,
+    "c": 214.5,
+    "v": 100.0
+   },
+   {
+    "t": 1784073600,
+    "o": 215.0,
+    "h": 216.0,
+    "l": 214.0,
+    "c": 215.5,
+    "v": 100.0
+   },
+   {
+    "t": 1784160000,
+    "o": 216.0,
+    "h": 217.0,
+    "l": 215.0,
+    "c": 216.5,
+    "v": 100.0
+   },
+   {
+    "t": 1784246400,
+    "o": 217.0,
+    "h": 218.0,
+    "l": 216.0,
+    "c": 217.5,
+    "v": 100.0
+   },
+   {
+    "t": 1784332800,
+    "o": 218.0,
+    "h": 219.0,
+    "l": 217.0,
+    "c": 218.5,
+    "v": 100.0
+   },
+   {
+    "t": 1784419200,
+    "o": 219.0,
+    "h": 220.0,
+    "l": 218.0,
+    "c": 219.5,
+    "v": 100.0
+   }
+  ]
+ },
+ {
+  "kind": "candles",
+  "instrument": {
+   "market": "us",
+   "symbol": "NVDA",
+   "currency": "USD"
+  },
+  "interval": "1d",
+  "candles": [
+   {
+    "t": 1790640000,
+    "o": 210.0,
+    "h": 211.0,
+    "l": 209.0,
+    "c": 210.5,
+    "v": 100.0
+   },
+   {
+    "t": 1790726400,
+    "o": 211.0,
+    "h": 212.0,
+    "l": 210.0,
+    "c": 211.5,
+    "v": 100.0
+   },
+   {
+    "t": 1790812800,
+    "o": 212.0,
+    "h": 213.0,
+    "l": 211.0,
+    "c": 212.5,
+    "v": 100.0
+   },
+   {
+    "t": 1790899200,
+    "o": 213.0,
+    "h": 214.0,
+    "l": 212.0,
+    "c": 213.5,
+    "v": 100.0
+   },
+   {
+    "t": 1790985600,
+    "o": 214.0,
+    "h": 215.0,
+    "l": 213.0,
+    "c": 214.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791072000,
+    "o": 215.0,
+    "h": 216.0,
+    "l": 214.0,
+    "c": 215.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791158400,
+    "o": 216.0,
+    "h": 217.0,
+    "l": 215.0,
+    "c": 216.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791244800,
+    "o": 217.0,
+    "h": 218.0,
+    "l": 216.0,
+    "c": 217.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791331200,
+    "o": 218.0,
+    "h": 219.0,
+    "l": 217.0,
+    "c": 218.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791417600,
+    "o": 219.0,
+    "h": 220.0,
+    "l": 218.0,
+    "c": 219.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791504000,
+    "o": 220.0,
+    "h": 221.0,
+    "l": 219.0,
+    "c": 220.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791590400,
+    "o": 221.0,
+    "h": 222.0,
+    "l": 220.0,
+    "c": 221.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791676800,
+    "o": 222.0,
+    "h": 223.0,
+    "l": 221.0,
+    "c": 222.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791763200,
+    "o": 223.0,
+    "h": 224.0,
+    "l": 222.0,
+    "c": 223.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791849600,
+    "o": 224.0,
+    "h": 225.0,
+    "l": 223.0,
+    "c": 224.5,
+    "v": 100.0
+   },
+   {
+    "t": 1791936000,
+    "o": 225.0,
+    "h": 226.0,
+    "l": 224.0,
+    "c": 225.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792022400,
+    "o": 226.0,
+    "h": 227.0,
+    "l": 225.0,
+    "c": 226.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792108800,
+    "o": 227.0,
+    "h": 228.0,
+    "l": 226.0,
+    "c": 227.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792195200,
+    "o": 228.0,
+    "h": 229.0,
+    "l": 227.0,
+    "c": 228.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792281600,
+    "o": 229.0,
+    "h": 230.0,
+    "l": 228.0,
+    "c": 229.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792368000,
+    "o": 230.0,
+    "h": 231.0,
+    "l": 229.0,
+    "c": 230.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792454400,
+    "o": 231.0,
+    "h": 232.0,
+    "l": 230.0,
+    "c": 231.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792540800,
+    "o": 232.0,
+    "h": 233.0,
+    "l": 231.0,
+    "c": 232.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792627200,
+    "o": 233.0,
+    "h": 234.0,
+    "l": 232.0,
+    "c": 233.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792713600,
+    "o": 234.0,
+    "h": 235.0,
+    "l": 233.0,
+    "c": 234.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792800000,
+    "o": 235.0,
+    "h": 236.0,
+    "l": 234.0,
+    "c": 235.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792886400,
+    "o": 236.0,
+    "h": 237.0,
+    "l": 235.0,
+    "c": 236.5,
+    "v": 100.0
+   },
+   {
+    "t": 1792972800,
+    "o": 237.0,
+    "h": 238.0,
+    "l": 236.0,
+    "c": 237.5,
+    "v": 100.0
+   },
+   {
+    "t": 1793059200,
+    "o": 238.0,
+    "h": 239.0,
+    "l": 237.0,
+    "c": 238.5,
+    "v": 100.0
+   },
+   {
+    "t": 1793145600,
+    "o": 239.0,
+    "h": 240.0,
+    "l": 238.0,
+    "c": 239.5,
+    "v": 100.0
+   }
+  ]
+ },
+ {
+  "kind": "signals",
+  "source": "stock-ai",
+  "items": [
+   {
+    "externalId": "stock-ai:crypto:swing-20d:SOLUSDT:2026-12-14",
+    "market": "crypto",
+    "symbol": "SOLUSDT",
+    "side": "buy",
+    "action": "BUY",
+    "strategy": "Swing 20d",
+    "entry": 180.0,
+    "confidence": 99.4,
+    "confidenceNote": "Percentile of rank 2 among 180 pairs. Ranking score, not a win probability.",
+    "holdMinutes": 30180,
+    "holdLabel": "20 days",
+    "validFrom": 1797206400,
+    "validUntil": 1799017200,
+    "currency": "USDT",
+    "analytics": {
+     "reasons": [
+      "top 5 by Swing20 Alpha",
+      "risk model expects 7.8% dip"
+     ],
+     "rank": 2,
+     "score": 0.8,
+     "rankOf": 180
+    },
+    "stop": 165.0,
+    "target1": 210.0
+   },
+   {
+    "externalId": "stock-ai:crypto:swing-20d:DOGEUSDT:2026-12-14",
+    "market": "crypto",
+    "symbol": "DOGEUSDT",
+    "side": "sell",
+    "action": "AVOID",
+    "strategy": "Swing 20d",
+    "entry": 0.39,
+    "confidence": 98.9,
+    "confidenceNote": "Percentile of rank 178 among 180 pairs. Ranking score, not a win probability.",
+    "holdMinutes": 30180,
+    "holdLabel": "nan",
+    "validFrom": 1797206400,
+    "validUntil": 1799017200,
+    "currency": "USDT",
+    "analytics": {
+     "reasons": [
+      "bottom 5"
+     ],
+     "rank": 178,
+     "score": -0.4,
+     "rankOf": 180
+    }
+   },
+   {
+    "externalId": "stock-ai:us:swing-5d:NVDA:2026-12-08:exit",
+    "market": "us",
+    "symbol": "NVDA",
+    "side": "sell",
+    "action": "EXIT",
+    "strategy": "Swing 5d",
+    "entry": 103.0,
+    "confidence": 66.0,
+    "confidenceNote": "Model's 5-day bullish probability. Not yet validated on unseen data.",
+    "holdMinutes": 2880,
+    "holdLabel": "5 sessions",
+    "validFrom": 1797292800,
+    "validUntil": 1797465600,
+    "currency": "USD",
+    "analytics": {
+     "reasons": [
+      "holding period finished",
+      "P/L +3.0%"
+     ],
+     "rank": 1,
+     "score": 0.66
+    }
+   },
+   {
+    "externalId": "stock-ai:nse:position-60-sessions:IMH:2026-12-12",
+    "market": "nse",
+    "symbol": "IMH",
+    "side": "buy",
+    "action": "BUY",
+    "strategy": "Position 60 sessions",
+    "entry": 22.35,
+    "confidence": 58.0,
+    "confidenceNote": "60-session opportunity score. Ranking score only, not a calibrated probability.",
+    "holdMinutes": 126660,
+    "holdLabel": "60 sessions",
+    "validFrom": 1797033600,
+    "validUntil": 1804633200,
+    "currency": "KES",
+    "analytics": {
+     "reasons": [
+      "ranked #1 of 3"
+     ],
+     "rank": 1,
+     "score": 0.58,
+     "rankOf": 3
+    },
+    "name": "I&M Group",
+    "stop": 19.9,
+    "target1": 26.1
+   }
+  ],
+  "snapshotMarkets": [
+   "crypto",
+   "nse",
+   "us"
+  ]
+ },
+ {
+  "kind": "outcomes",
+  "items": [
+   {
+    "externalId": "stock-ai:us:swing-5d:NVDA:2026-12-08",
+    "status": "won",
+    "outcomePrice": 103.0,
+    "outcomeR": 1.5,
+    "closedAt": 1797292800
+   }
+  ]
+ },
+ {
+  "kind": "readiness",
+  "items": [
+   {
+    "market": "us",
+    "stage": "Paper tracker",
+    "percent": 50.0,
+    "decision": "continue",
+    "criteria": "Platform rule (the US model has no frozen forward protocol): 60 closed paper trades, with a positive average net return overall and in both the first and second half.",
+    "tracks": [
+     {
+      "name": "Closed paper trades",
+      "current": 30,
+      "required": 60,
+      "unit": "trades"
+     },
+     {
+      "name": "Winning trades",
+      "current": 20,
+      "required": 30,
+      "unit": "trades",
+      "note": "Average net return +0.33% per trade"
+     }
+    ],
+    "notes": [
+     "First half +0.33%, second half +0.33% per trade."
+    ],
+    "etaDate": 1801094400
+   },
+   {
+    "market": "nse",
+    "stage": "Forward validation #1",
+    "percent": 73.4,
+    "decision": "continue",
+    "etaDate": 1800489600,
+    "criteria": "Frozen protocol: 40 complete signal dates and 120 matured observations (60 sessions after each score), then higher scores must still line up with better 60-session returns.",
+    "tracks": [
+     {
+      "name": "Complete signal dates",
+      "current": 70,
+      "required": 40,
+      "unit": "dates"
+     },
+     {
+      "name": "Matured observations",
+      "current": 30,
+      "required": 120,
+      "unit": "observations",
+      "note": "An observation matures 60 NSE sessions after it was scored."
+     }
+    ],
+    "notes": [
+     "Covers three frozen symbols (BAT, IMH, TOTL). The historical Phase 4 review was denied, so this forward test is the evidence that counts."
+    ]
+   },
+   {
+    "market": "crypto",
+    "stage": "Forward validation #1",
+    "percent": 28.6,
+    "decision": "continue",
+    "criteria": "Frozen protocol: each of the four model tracks needs 40 signal dates whose 20- or 90-day outcomes have matured, with positive rank correlation on at least 60% of dates and a bootstrap lower bound above zero. All four must pass.",
+    "tracks": [
+     {
+      "name": "Swing20 Alpha",
+      "current": 10,
+      "required": 40,
+      "unit": "matured signal dates",
+      "note": "30 dates recorded, each matures 20 days later. Earliest pass 2027-01-14."
+     },
+     {
+      "name": "Swing20 Risk",
+      "current": 0,
+      "required": 40,
+      "unit": "matured signal dates",
+      "note": "30 dates recorded, each matures 20 days later. Earliest pass 2027-01-14."
+     },
+     {
+      "name": "Position90 Alpha",
+      "current": 0,
+      "required": 40,
+      "unit": "matured signal dates",
+      "note": "30 dates recorded, each matures 90 days later. Earliest pass 2027-03-25."
+     },
+     {
+      "name": "Position90 Risk",
+      "current": 0,
+      "required": 40,
+      "unit": "matured signal dates",
+      "note": "30 dates recorded, each matures 90 days later. Earliest pass 2027-03-25."
+     }
+    ],
+    "notes": [
+     "Progress is time to the earliest possible pass date: the 90-day tracks set the pace.",
+     "Position90 Risk evidence is treated as compromised (training labels saw prices after the signal date)."
+    ],
+    "etaDate": 1805932800
+   }
+  ]
+ }
+]

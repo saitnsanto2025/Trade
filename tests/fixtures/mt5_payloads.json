@@ -1,0 +1,170 @@
+[
+  {
+    "candles": [
+      {
+        "c": 1.5,
+        "h": 2,
+        "l": 0.5,
+        "o": 1,
+        "t": 0
+      }
+    ],
+    "instrument": {
+      "currency": "USD",
+      "market": "deriv",
+      "name": "Volatility 75 Index",
+      "symbol": "R_75"
+    },
+    "interval": "5m",
+    "kind": "candles"
+  },
+  {
+    "items": [
+      {
+        "criteria": "Every live signal is followed to its stop, first target or 240-minute limit, net of 0.00% trading costs. Passes after 10 resolved signals if the average result is positive overall and in both the first and second half.",
+        "decision": "continue",
+        "market": "deriv",
+        "notes": [],
+        "percent": 0,
+        "stage": "Waiting for the first signal",
+        "tracks": [
+          {
+            "current": 0,
+            "name": "Resolved live signals",
+            "required": 10,
+            "unit": "signals"
+          },
+          {
+            "current": 0,
+            "name": "Wins so far",
+            "note": "Average +0.00R per signal after costs",
+            "required": 0,
+            "unit": "signals"
+          }
+        ]
+      }
+    ],
+    "kind": "readiness"
+  },
+  {
+    "items": [
+      {
+        "action": "SELL",
+        "analytics": {
+          "reasons": [
+            "RSI overbought (\u003e70)",
+            "Upper band touch"
+          ]
+        },
+        "confidence": 72,
+        "confidenceNote": "Strategy confidence, signal strength 1.40, risk medium. Not a calibrated win probability.",
+        "currency": "USD",
+        "entry": 100,
+        "externalId": "mt5:R_75:300",
+        "holdLabel": "Up to 4 hours",
+        "holdMinutes": 240,
+        "market": "deriv",
+        "name": "Volatility 75 Index",
+        "side": "sell",
+        "stop": 101,
+        "strategy": "Advanced scalping, 5-minute",
+        "symbol": "R_75",
+        "target1": 98,
+        "target2": 97,
+        "validFrom": 600,
+        "validUntil": 15000
+      }
+    ],
+    "kind": "signals",
+    "source": "mt5"
+  },
+  {
+    "items": [
+      {
+        "criteria": "Every live signal is followed to its stop, first target or 240-minute limit, net of 0.00% trading costs. Passes after 10 resolved signals if the average result is positive overall and in both the first and second half.",
+        "decision": "continue",
+        "market": "deriv",
+        "notes": [],
+        "percent": 0,
+        "stage": "Forward test on live signals",
+        "tracks": [
+          {
+            "current": 0,
+            "name": "Resolved live signals",
+            "required": 10,
+            "unit": "signals"
+          },
+          {
+            "current": 0,
+            "name": "Wins so far",
+            "note": "Average +0.00R per signal after costs",
+            "required": 0,
+            "unit": "signals"
+          }
+        ]
+      }
+    ],
+    "kind": "readiness"
+  },
+  {
+    "candles": [
+      {
+        "c": 98,
+        "h": 99.6,
+        "l": 97.9,
+        "o": 99.5,
+        "t": 600
+      }
+    ],
+    "instrument": {
+      "currency": "USD",
+      "market": "deriv",
+      "name": "Volatility 75 Index",
+      "symbol": "R_75"
+    },
+    "interval": "5m",
+    "kind": "candles"
+  },
+  {
+    "items": [
+      {
+        "closedAt": 900,
+        "externalId": "mt5:R_75:300",
+        "outcomePrice": 98,
+        "outcomeR": 2,
+        "status": "won"
+      }
+    ],
+    "kind": "outcomes"
+  },
+  {
+    "items": [
+      {
+        "criteria": "Every live signal is followed to its stop, first target or 240-minute limit, net of 0.00% trading costs. Passes after 10 resolved signals if the average result is positive overall and in both the first and second half.",
+        "decision": "continue",
+        "market": "deriv",
+        "notes": [
+          "First half +0.00R, second half +2.00R per signal."
+        ],
+        "percent": 10,
+        "stage": "Forward test on live signals",
+        "tracks": [
+          {
+            "current": 1,
+            "name": "Resolved live signals",
+            "required": 10,
+            "unit": "signals"
+          },
+          {
+            "current": 1,
+            "name": "Wins so far",
+            "note": "Average +2.00R per signal after costs",
+            "required": 1,
+            "unit": "signals"
+          }
+        ]
+      }
+    ],
+    "kind": "readiness"
+  }
+]
