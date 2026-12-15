@@ -79,11 +79,19 @@ export function ChartPanel({
             className="max-w-full rounded-md border border-line bg-raised px-2 py-1 text-lg font-semibold outline-none focus:border-brass"
           >
             {!instrumentKey && <option value="">No instruments yet</option>}
-            {instruments.map((i) => (
-              <option key={i.key} value={i.key}>
-                {i.symbol} ({MARKET_LABEL[i.market]})
-              </option>
-            ))}
+            {["deriv", "us", "nse", "crypto"].map((m) => {
+              const list = instruments.filter((i) => i.market === m);
+              if (!list.length) return null;
+              return (
+                <optgroup key={m} label={MARKET_LABEL[m]}>
+                  {list.map((i) => (
+                    <option key={i.key} value={i.key}>
+                      {i.name && i.name !== i.symbol ? `${i.symbol}, ${i.name}` : i.symbol}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
           </select>
           {inst && inst.name !== inst.symbol && <div className="mt-1 text-sm text-muted">{inst.name}</div>}
         </div>
