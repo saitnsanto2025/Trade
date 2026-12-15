@@ -6,6 +6,12 @@ import { Providers } from "./providers";
 export const metadata: Metadata = {
   title: "Trade Desk",
   description: "Signals, validation progress and position sizing across Deriv, US stocks, NSE and crypto.",
+  applicationName: "Trade Desk",
+  appleWebApp: { capable: true, title: "Trade Desk", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = {

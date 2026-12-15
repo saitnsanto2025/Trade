@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { deliver, outcomeEvent, signalEvents, validationEvent } from "./notifications";
 import { analytics, market, side, track } from "./schema";
 
 /*
@@ -191,6 +193,7 @@ export const signals = internalMutation({
     if (items.length > 500) throw new Error("Send at most 500 signals per request.");
     const now = Date.now();
     const seen = new Set<string>();
+    const created: Doc<"signals">[] = [];
     for (const s of items) {
       seen.add(s.externalId);
       const inst = await upsertInstrument(ctx, {
@@ -229,7 +232,8 @@ export const signals = internalMutation({
         // Never reopen a signal that already has an outcome.
         await ctx.db.patch(existing._id, existing.status === "active" ? doc : { updatedAt: now });
       } else {
-        await ctx.db.insert("signals", { ...doc, externalId: s.externalId, status: "active", createdAt: now });
+        const id = await ctx.db.insert("signals", { ...doc, externalId: s.externalId, status: "active", createdAt: now });
+        created.push((await ctx.db.get(id))!);
       }
     }
     let closed = 0;
@@ -245,7 +249,15 @@ export const signals = internalMutation({
         }
       }
     }
-    return { upserted: items.length, closed };
+    // Alert followers about brand-new, still-live signals.
+    const validated = new Set(
+      (await ctx.db.query("readiness").collect()).filter((r) => r.decision === "pass").map((r) => r.market),
+    );
+    const notified = await deliver(
+      ctx,
+      signalEvents(created.filter((c) => c.validUntil > now), validated),
+    );
+    return { upserted: items.length, closed, notified };
   },
 });
 
@@ -263,12 +275,18 @@ export const outcomes = internalMutation({
   },
   handler: async (ctx, { items }) => {
     let n = 0;
+    const events = [];
     for (const o of items) {
       const s = await ctx.db
         .query("signals")
         .withIndex("by_externalId", (q) => q.eq("externalId", o.externalId))
         .unique();
       if (!s) continue;
+      // Only the first result for a signal is news.
+      if (s.outcomeR === undefined) {
+        const e = outcomeEvent(s, o.status, o.outcomeR);
+        if (e) events.push(e);
+      }
       await ctx.db.patch(s._id, {
         status: o.status,
         outcomePrice: o.outcomePrice,
@@ -278,6 +296,7 @@ export const outcomes = internalMutation({
       });
       n++;
     }
+    await deliver(ctx, events);
     return n;
   },
 });
@@ -303,6 +322,7 @@ export const readiness = internalMutation({
     ),
   },
   handler: async (ctx, { items }) => {
+    const events = [];
     for (const r of items) {
       const doc = {
         ...r,
@@ -316,7 +336,12 @@ export const readiness = internalMutation({
         .unique();
       if (existing) await ctx.db.replace(existing._id, doc);
       else await ctx.db.insert("readiness", doc);
+      if (existing?.decision !== r.decision) {
+        const e = validationEvent(r.market, r.decision);
+        if (e) events.push(e);
+      }
     }
+    await deliver(ctx, events);
     return items.length;
   },
 });

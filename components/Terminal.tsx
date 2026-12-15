@@ -5,7 +5,11 @@ import { useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL, TIMEFRAMES, fmtNum } from "@/lib/format";
+import { useInstall } from "@/lib/pwa";
 import { AccessPanel } from "./AccessPanel";
+import { AlertSettings } from "./AlertSettings";
+import { InstallGuide } from "./InstallGuide";
+import { NotificationCenter, type OpenTarget } from "./NotificationCenter";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { ChartPanel } from "./ChartPanel";
 import { PerformanceCalendar } from "./PerformanceCalendar";
@@ -16,6 +20,16 @@ import { TicketPanel } from "./TicketPanel";
 import type { Me } from "./types";
 
 const MARKETS = ["all", "deriv", "us", "nse", "crypto"] as const;
+
+/** A notification tap opens /?market=…&signal=…; read it once, then tidy the URL. */
+function initialTarget(): OpenTarget | null {
+  if (typeof window === "undefined") return null;
+  const q = new URLSearchParams(window.location.search);
+  const market = q.get("market");
+  if (!market || !(MARKETS as readonly string[]).includes(market)) return null;
+  window.history.replaceState(null, "", window.location.pathname);
+  return { market, signalId: q.get("signal") };
+}
 
 function Segmented<T extends string>({
   label,
@@ -50,10 +64,14 @@ function Segmented<T extends string>({
 
 export function Terminal({ me }: { me: Me }) {
   const { signOut } = useAuthActions();
-  const [market, setMarket] = useState<string>(me.settings.defaultMarket || "all");
+  const [target] = useState(initialTarget);
+  const [market, setMarket] = useState<string>(target?.market ?? (me.settings.defaultMarket || "all"));
   const [timeframe, setTimeframe] = useState<string>(me.settings.defaultTimeframe || "1m");
   const [allHorizons, setAllHorizons] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(target?.signalId ?? null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
+  const install = useInstall();
   const [instrumentKey, setInstrumentKey] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [view, setView] = useState<"desk" | "access">("desk");
@@ -75,6 +93,14 @@ export function Terminal({ me }: { me: Me }) {
     null;
 
   const isAdmin = me.role === "admin" || me.role === "superadmin";
+
+  const openTarget = (t: OpenTarget) => {
+    setView("desk");
+    setMarket(t.market);
+    setAllHorizons(true);
+    setInstrumentKey(null);
+    setSelectedId(t.signalId);
+  };
   const s = me.settings;
 
   return (
@@ -108,6 +134,15 @@ export function Terminal({ me }: { me: Me }) {
             </>
           )}
           <div className="ml-auto flex items-center gap-2">
+            {!install.installed && (install.canPrompt || install.ios) && (
+              <button
+                onClick={() => setInstallOpen(true)}
+                className="rounded-md border border-brass/60 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-brass hover:border-brass"
+              >
+                Install app
+              </button>
+            )}
+            <NotificationCenter onOpen={openTarget} onSettings={() => setAlertsOpen(true)} />
             <button
               onClick={() => setSettingsOpen(true)}
               className="num rounded-md border border-line px-3 py-1.5 text-sm hover:border-line-strong"
@@ -193,6 +228,16 @@ export function Terminal({ me }: { me: Me }) {
       )}
 
       {settingsOpen && <SettingsDrawer settings={s} onClose={() => setSettingsOpen(false)} />}
+      {alertsOpen && (
+        <AlertSettings
+          onClose={() => setAlertsOpen(false)}
+          onInstall={() => {
+            setAlertsOpen(false);
+            setInstallOpen(true);
+          }}
+        />
+      )}
+      {installOpen && <InstallGuide onClose={() => setInstallOpen(false)} />}
     </div>
   );
 }

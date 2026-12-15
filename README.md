@@ -15,6 +15,12 @@ Each market also shows how far it is through validation, with an estimated date.
 
 Built with Next.js, Convex and Convex Auth. Charts use TradingView's open-source Lightweight Charts.
 
+## Alerts and the installable app
+
+- **Alerts**: every user chooses the markets they follow (any of the four) and which events matter to them: new signals, results, validation passed or failed. They can also set a minimum confidence. Open alert settings from the bell in the top bar. Alerts appear in the bell's list and pop up while the desk is open.
+- **Notifications on the device**: "Turn on notifications" in alert settings delivers the same alerts to the phone, tablet or computer, even when the app is closed. Tapping one opens that signal.
+- **Install**: "Install app" in the top bar (Chrome, Edge, Android) installs Trade Desk with its own icon and window. On iPhone and iPad, use Safari → Share → **Add to Home Screen**. Apple only allows web notifications for apps opened from the Home Screen (iOS/iPadOS 16.4 or later).
+
 ## How data flows
 
 ```
@@ -46,6 +52,7 @@ You need the deploy key for the `hushed-cheetah-898` Convex deployment. Get it f
    - `INGEST_SECRET`, from step 1
    - `SITE_URL`, the site's URL once Vercel gives you one (e.g. `https://trade-desk.vercel.app`)
    - `SUPERADMIN_EMAIL`, optional; defaults to `ephraimlichuma.w@gmail.com`
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`, from step 1. These turn on phone and desktop notifications. Without them, alerts still show inside the app.
 3. **Vercel**: import this repo. Under Environment Variables, add `CONVEX_DEPLOY_KEY` (the deploy key). `vercel.json` already sets the build command to `npx convex deploy --cmd 'npm run build'`. That pushes the backend and builds the site, and sets `NEXT_PUBLIC_CONVEX_URL` automatically.
 4. **Delete the old data** left in the Convex project from the earlier Data-collector table (`stockPrices`): Convex dashboard → Functions → `maintenance:purgeLegacyData` → Run. It repeats until the table is empty and can't be undone. Then delete the empty table from the Data page.
 5. **Sign up** on the site with the super admin email.

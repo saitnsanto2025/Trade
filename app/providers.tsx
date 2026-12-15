@@ -2,7 +2,8 @@
 
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { registerServiceWorker } from "@/lib/pwa";
 
 const DEFAULT_URL = "https://hushed-cheetah-898.convex.cloud";
 
@@ -11,5 +12,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
     () => new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL ?? DEFAULT_URL),
     [],
   );
+  useEffect(() => {
+    void registerServiceWorker();
+  }, []);
   return <ConvexAuthProvider client={client}>{children}</ConvexAuthProvider>;
 }

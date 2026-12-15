@@ -160,6 +160,43 @@ export default defineSchema({
     .index("by_instrument", ["instrumentKey", "createdAt"])
     .index("by_market_closed", ["market", "closedAt"]),
 
+  // What each user wants to be alerted about.
+  alertPrefs: defineTable({
+    userId: v.id("users"),
+    markets: v.array(market),
+    newSignals: v.boolean(),
+    outcomes: v.boolean(),
+    validation: v.boolean(),
+    minConfidence: v.number(),
+  }).index("by_userId", ["userId"]),
+
+  // In-app notifications (also sent as push when the user turned that on).
+  notifications: defineTable({
+    userId: v.id("users"),
+    kind: v.union(v.literal("signal"), v.literal("outcome"), v.literal("validation")),
+    market,
+    tone: v.union(v.literal("buy"), v.literal("sell"), v.literal("neutral")),
+    title: v.string(),
+    body: v.string(),
+    signalId: v.optional(v.id("signals")),
+    read: v.boolean(),
+    createdAt: v.number(),
+  })
+    .index("by_user_created", ["userId", "createdAt"])
+    .index("by_user_read", ["userId", "read"]),
+
+  // Browser push subscriptions, one per device.
+  pushSubscriptions: defineTable({
+    userId: v.id("users"),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+    userAgent: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_endpoint", ["endpoint"]),
+
   // How far each market is from passing its validation test.
   readiness: defineTable({
     market,
