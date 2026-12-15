@@ -7,10 +7,10 @@ export const MARKETS = ["deriv", "us", "nse", "crypto"] as const;
 type Market = (typeof MARKETS)[number];
 
 export const MARKET_INFO: Record<Market, { name: string; venue: string; currency: string; style: string }> = {
-  deriv: { name: "Deriv", venue: "MT5 · synthetic indices & crypto CFDs", currency: "USD", style: "Intraday scalping, 5-minute candles" },
+  deriv: { name: "Deriv", venue: "MT5, synthetic indices and crypto CFDs", currency: "USD", style: "Intraday scalping, 5-minute candles" },
   us: { name: "US stocks", venue: "NYSE / Nasdaq", currency: "USD", style: "5-session swing trades" },
   nse: { name: "NSE Kenya", venue: "Nairobi Securities Exchange", currency: "KES", style: "60-session position trades" },
-  crypto: { name: "Crypto", venue: "Binance spot · USDT pairs", currency: "USDT", style: "20- and 90-day swing and position trades" },
+  crypto: { name: "Crypto", venue: "Binance spot, USDT pairs", currency: "USDT", style: "20- and 90-day swing and position trades" },
 };
 
 const NOT_STARTED = (m: Market) => ({

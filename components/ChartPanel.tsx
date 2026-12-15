@@ -64,6 +64,9 @@ export function ChartPanel({
   const vol = data ? volatilityPct(data.candles, BARS_PER_YEAR[data.interval] ?? 252) : null;
   const trend = trendLabel(candles);
   const tfLabel = TIMEFRAMES.find((t) => t.key === timeframe)?.long ?? timeframe;
+  // The change is measured over the bars on screen, which for daily-only
+  // markets can be longer than the timeframe button suggests.
+  const changeLabel = data?.fallback ? `the last ${candles.length} trading days` : tfLabel;
 
   return (
     <section className="flex min-h-[520px] flex-col rounded-lg border border-line bg-panel" aria-label="Price chart">
@@ -101,7 +104,7 @@ export function ChartPanel({
               {fmtPrice(inst.lastPrice)} <span className="text-sm font-normal text-muted">{inst.currency}</span>
             </div>
             <div className={`num text-sm ${change == null ? "text-muted" : change >= 0 ? "text-buy" : "text-sell"}`}>
-              {fmtPct(change, 2, true)} over {tfLabel}
+              {fmtPct(change, 2, true)} over {changeLabel}
             </div>
             <div className="text-xs text-faint">Price updated {relTime(inst.lastTime)}</div>
           </div>
