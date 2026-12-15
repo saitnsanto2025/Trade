@@ -39,7 +39,7 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
   const others = data?.people.filter((p) => p.status !== "pending") ?? [];
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 lg:px-6">
+    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 lg:px-6 lg:py-8">
       <div>
         <h1 className="text-2xl font-semibold">People</h1>
         <p className="mt-1 text-muted">
@@ -64,7 +64,7 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
           }, `${email} can now use the desk once they sign up with that email.`);
         }}
       >
-        <label className="min-w-64 flex-1">
+        <label className="min-w-0 basis-full sm:min-w-64 sm:flex-1 sm:basis-auto">
           <span className="text-sm font-semibold">Give access to an email</span>
           <input
             type="email"
@@ -108,7 +108,7 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
                 <div className="flex gap-2">
                   <button
                     onClick={() => void run(() => decide({ profileId: p.id as Id<"profiles">, status: "approved" }), `Approved ${p.email}.`)}
-                    className="rounded-md bg-buy px-3 py-1.5 text-sm font-semibold text-ink"
+                    className="rounded-md bg-buy px-4 py-2 text-sm font-semibold text-ink md:px-3 md:py-1.5"
                   >
                     Approve
                   </button>
@@ -127,9 +127,9 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
 
       <section className="rounded-lg border border-line bg-panel">
         <h2 className="border-b border-line px-4 py-3 font-semibold">Everyone</h2>
-        <div className="scrollbar-thin overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead>
+        <div className="md:scrollbar-thin md:overflow-x-auto">
+          <table className="w-full text-sm md:min-w-[640px]">
+            <thead className="hidden md:table-header-group">
               <tr className="text-left text-xs text-muted">
                 <th className="px-4 py-2 font-medium">Person</th>
                 <th className="px-2 py-2 font-medium">Role</th>
@@ -137,23 +137,23 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
                 <th className="px-4 py-2 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block md:table-row-group">
               {others.map((p) => {
                 const self = p.email === myEmail;
                 const locked = p.role === "superadmin" || self || (p.role === "admin" && !isSuper);
                 return (
-                  <tr key={p.id} className="border-t border-line/60">
-                    <td className="px-4 py-2.5">
+                  <tr key={p.id} className="block border-t border-line/60 px-4 py-3 md:table-row md:p-0">
+                    <td className="block md:table-cell md:px-4 md:py-2.5">
                       <div className="font-semibold">{p.name ?? p.email}</div>
                       <div className="text-xs text-muted">{p.email}</div>
                     </td>
-                    <td className="px-2 py-2.5">{ROLE_LABEL[p.role]}</td>
-                    <td className={`px-2 py-2.5 ${STATUS_CLS[p.status]}`}>{STATUS_LABEL[p.status]}</td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="mt-1 inline-block pr-3 text-muted md:mt-0 md:table-cell md:px-2 md:py-2.5 md:text-text">{ROLE_LABEL[p.role]}</td>
+                    <td className={`inline-block md:table-cell md:px-2 md:py-2.5 ${STATUS_CLS[p.status]}`}>{STATUS_LABEL[p.status]}</td>
+                    <td className="mt-2 block md:mt-0 md:table-cell md:px-4 md:py-2.5 md:text-right">
                       {locked ? (
                         <span className="text-xs text-faint">{self ? "You" : "No changes allowed"}</span>
                       ) : (
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap gap-2 md:justify-end">
                           {isSuper && p.status === "approved" && (
                             <button
                               onClick={() =>
@@ -162,7 +162,7 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
                                   p.role === "admin" ? `${p.email} is now a trader.` : `${p.email} is now an admin.`,
                                 )
                               }
-                              className="rounded-md border border-line px-3 py-1 text-xs font-semibold hover:border-line-strong"
+                              className="rounded-md border border-line px-3 py-2 text-xs font-semibold md:py-1 hover:border-line-strong"
                             >
                               {p.role === "admin" ? "Make trader" : "Make admin"}
                             </button>
@@ -170,14 +170,14 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
                           {p.status === "approved" ? (
                             <button
                               onClick={() => void run(() => decide({ profileId: p.id as Id<"profiles">, status: "revoked" }), `Removed access for ${p.email}.`)}
-                              className="rounded-md border border-line px-3 py-1 text-xs font-semibold hover:border-sell"
+                              className="rounded-md border border-line px-3 py-2 text-xs font-semibold md:py-1 hover:border-sell"
                             >
                               Remove access
                             </button>
                           ) : (
                             <button
                               onClick={() => void run(() => decide({ profileId: p.id as Id<"profiles">, status: "approved" }), `Restored access for ${p.email}.`)}
-                              className="rounded-md border border-line px-3 py-1 text-xs font-semibold hover:border-buy"
+                              className="rounded-md border border-line px-3 py-2 text-xs font-semibold md:py-1 hover:border-buy"
                             >
                               Restore access
                             </button>

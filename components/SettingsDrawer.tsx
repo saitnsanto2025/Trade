@@ -65,7 +65,7 @@ export function SettingsDrawer({ settings, onClose }: { settings: TraderSettings
         aria-labelledby="settings-title"
         onClick={(e) => e.stopPropagation()}
         onSubmit={onSubmit}
-        className="scrollbar-thin h-full w-full max-w-md overflow-y-auto border-l border-line bg-panel px-6 py-6"
+        className="scrollbar-thin h-full w-full max-w-md overflow-y-auto border-l border-line bg-panel px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6"
       >
         <h2 id="settings-title" className="text-xl font-semibold">
           Capital and risk

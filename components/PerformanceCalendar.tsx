@@ -9,6 +9,15 @@ import type { TraderSettings } from "@/lib/sizing";
 import { useNow } from "./TicketPanel";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** Short money or R for phone-sized cells: +$2.4k, −$450, +1.8R. */
+function compact(v: number, unit: "r" | "money", currency: string) {
+  if (unit === "r") return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}R`;
+  const a = Math.abs(v);
+  const sym = currency === "USD" ? "$" : "";
+  const n = a >= 1_000_000 ? `${(a / 1_000_000).toFixed(1)}m` : a >= 1000 ? `${(a / 1000).toFixed(1)}k` : a.toFixed(0);
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${sym}${n}`;
+}
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = [
   "January", "February", "March", "April", "May", "June",
@@ -115,7 +124,7 @@ export function PerformanceCalendar({ market, settings }: { market: string; sett
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex items-center gap-1">
           <Arrow dir="prev" onClick={() => step(-1)} label={view === "month" ? "Previous month" : "Previous year"} />
-          <span className="expanded min-w-44 text-center text-xl font-semibold">
+          <span className="expanded min-w-36 text-center text-lg font-semibold sm:min-w-44 sm:text-xl">
             {view === "month" ? `${MONTHS_LONG[month]} ${year}` : year}
           </span>
           <Arrow dir="next" onClick={() => step(1)} label={view === "month" ? "Next month" : "Next year"} />
@@ -161,8 +170,9 @@ export function PerformanceCalendar({ market, settings }: { market: string; sett
           <div className="text-lg font-semibold">
             {summary.best ? (
               <>
-                <span className="text-buy">{fmt(summary.best.value)}</span>{" "}
-                <span className="text-faint">/</span> <span className="text-sell">{fmt(summary.worst!.value)}</span>
+                <span className="block text-buy sm:inline">{fmt(summary.best.value)}</span>
+                <span className="hidden text-faint sm:inline"> / </span>
+                <span className="block text-sell sm:inline">{fmt(summary.worst!.value)}</span>
               </>
             ) : (
               "—"
@@ -175,13 +185,14 @@ export function PerformanceCalendar({ market, settings }: { market: string; sett
         {rows === undefined ? (
           <div className="h-80 animate-pulse rounded-md bg-raised" />
         ) : view === "month" ? (
-          <div className="scrollbar-thin overflow-x-auto">
-            <table className="w-full min-w-[640px] table-fixed border-collapse">
+          <div>
+            <table className="w-full table-fixed border-collapse">
               <thead>
                 <tr>
                   {WEEKDAYS.map((d) => (
-                    <th key={d} className="pb-2 text-center text-sm font-medium text-muted">
-                      {d}
+                    <th key={d} className="pb-2 text-center text-xs font-medium text-muted sm:text-sm">
+                      <span className="sm:hidden">{d[0]}</span>
+                      <span className="hidden sm:inline">{d}</span>
                     </th>
                   ))}
                 </tr>
@@ -190,21 +201,23 @@ export function PerformanceCalendar({ market, settings }: { market: string; sett
                 {monthGrid(year, month).map((week, i) => (
                   <tr key={i}>
                     {week.map((d, j) => {
-                      if (!d) return <td key={j} className="h-24 border border-line/60 bg-ink/40" />;
+                      if (!d) return <td key={j} className="h-14 border border-line/60 bg-ink/40 sm:h-24" />;
                       const key = dayKey(d.getTime());
                       const c = cells.get(key);
                       return (
                         <td
                           key={j}
-                          className={`relative h-24 border border-line/60 p-2 align-top ${c ? tone(c.value) : "bg-ink"} ${
+                          className={`relative h-14 border border-line/60 p-1 align-top sm:h-24 sm:p-2 ${c ? tone(c.value) : "bg-ink"} ${
                             key === today ? "outline-2 -outline-offset-2 outline-brass" : ""
                           }`}
                         >
-                          <div className={`text-right text-sm ${c ? "" : "text-faint"}`}>{d.getDate()}</div>
+                          <div className={`text-right text-[11px] sm:text-sm ${c ? "" : "text-faint"}`}>{d.getDate()}</div>
                           {c && (
-                            <div className="mt-2 text-center">
-                              <div className="num font-semibold">{fmt(c.value)}</div>
-                              <div className="text-xs opacity-85">
+                            <div className="mt-0.5 text-center sm:mt-2">
+                              <div className="num text-[11px] leading-tight font-semibold sm:hidden">{compact(c.value, unit, currency)}</div>
+                              <div className="num hidden font-semibold sm:block">{fmt(c.value)}</div>
+                              <div className="text-[10px] opacity-85 sm:hidden">{c.trades}×</div>
+                              <div className="hidden text-xs opacity-85 sm:block">
                                 {c.trades} trade{c.trades === 1 ? "" : "s"}
                               </div>
                             </div>
@@ -229,12 +242,13 @@ export function PerformanceCalendar({ market, settings }: { market: string; sett
                     setMonth(i);
                     setView("month");
                   }}
-                  className={`h-24 p-3 text-left ${c ? tone(c.value) : "bg-ink hover:bg-raised"}`}
+                  className={`h-20 p-2 text-left sm:h-24 sm:p-3 ${c ? tone(c.value) : "bg-ink hover:bg-raised"}`}
                 >
                   <div className="text-sm font-semibold">{m}</div>
                   {c && (
                     <div className="mt-2">
-                      <div className="num font-semibold">{fmt(c.value)}</div>
+                      <div className="num text-sm font-semibold sm:hidden">{compact(c.value, unit, currency)}</div>
+                      <div className="num hidden font-semibold sm:block">{fmt(c.value)}</div>
                       <div className="text-xs opacity-85">
                         {c.trades} trade{c.trades === 1 ? "" : "s"}
                       </div>

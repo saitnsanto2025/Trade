@@ -111,7 +111,7 @@ export function NotificationCenter({ onOpen, onSettings }: { onOpen: (t: OpenTar
           )}
         </button>
         {open && (
-          <div className="absolute right-0 z-30 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-lg border border-line bg-panel shadow-[0_12px_40px_rgb(0_0_0/0.45)]">
+          <div className="fixed inset-x-2 top-[calc(env(safe-area-inset-top)+3.5rem)] z-30 overflow-hidden rounded-lg border border-line bg-panel shadow-[0_12px_40px_rgb(0_0_0/0.45)] lg:absolute lg:inset-x-auto lg:top-auto lg:right-0 lg:mt-2 lg:w-[380px]">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <span className="font-semibold">Alerts</span>
               <div className="flex gap-3 text-xs">
@@ -131,7 +131,7 @@ export function NotificationCenter({ onOpen, onSettings }: { onOpen: (t: OpenTar
                 </button>
               </div>
             </div>
-            <div className="scrollbar-thin max-h-[60vh] overflow-y-auto">
+            <div className="scrollbar-thin max-h-[70vh] overflow-y-auto lg:max-h-[60vh]">
               {!inbox || inbox.items.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-muted">
                   No alerts yet. New signals and results for the markets you follow appear here.
@@ -144,7 +144,10 @@ export function NotificationCenter({ onOpen, onSettings }: { onOpen: (t: OpenTar
         )}
       </div>
 
-      <div className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(92vw,360px)] flex-col gap-2" aria-live="polite">
+      <div
+        className="pointer-events-none fixed right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex w-[min(94vw,360px)] flex-col gap-2 lg:right-4 lg:bottom-4"
+        aria-live="polite"
+      >
         {toasts.map((n) => (
           <div
             key={n.id}

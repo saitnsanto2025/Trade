@@ -16,6 +16,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#0e1726",
+  // Draw under the notch and home bar when installed; padding uses safe-area insets.
+  viewportFit: "cover",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

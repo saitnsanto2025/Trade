@@ -88,3 +88,27 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line-strong) transparent;
 }
+
+/* Sideways scrollers on phones without a visible bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* iPhones zoom into any field with text under 16px; keep fields at 16px on small screens. */
+@media (max-width: 1023px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Taps on phones shouldn't flash grey. */
+button,
+a,
+label {
+  -webkit-tap-highlight-color: transparent;
+}

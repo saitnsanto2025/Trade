@@ -69,7 +69,7 @@ export function ChartPanel({
   const changeLabel = data?.fallback ? `the last ${candles.length} trading days` : tfLabel;
 
   return (
-    <section className="flex min-h-[520px] flex-col rounded-lg border border-line bg-panel" aria-label="Price chart">
+    <section className="flex flex-col rounded-lg border border-line bg-panel lg:min-h-[520px]" aria-label="Price chart">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3">
         <div className="min-w-0">
           <label className="sr-only" htmlFor="instrument">
@@ -79,7 +79,7 @@ export function ChartPanel({
             id="instrument"
             value={instrumentKey ?? ""}
             onChange={(e) => onInstrument(e.target.value)}
-            className="max-w-full rounded-md border border-line bg-raised px-2 py-1 text-lg font-semibold outline-none focus:border-brass"
+            className="max-w-[60vw] truncate rounded-md border border-line bg-raised px-2 py-1 text-lg font-semibold outline-none focus:border-brass sm:max-w-full"
           >
             {!instrumentKey && <option value="">No instruments yet</option>}
             {["deriv", "us", "nse", "crypto"].map((m) => {
@@ -96,10 +96,9 @@ export function ChartPanel({
               );
             })}
           </select>
-          {inst && inst.name !== inst.symbol && <div className="mt-1 text-sm text-muted">{inst.name}</div>}
         </div>
         {inst && (
-          <div className="text-right">
+          <div className="ml-auto text-right">
             <div className="num expanded text-2xl font-semibold">
               {fmtPrice(inst.lastPrice)} <span className="text-sm font-normal text-muted">{inst.currency}</span>
             </div>
@@ -116,7 +115,7 @@ export function ChartPanel({
           This market publishes daily candles only, so {tfLabel} shows the last {candles.length} trading days.
         </p>
       )}
-      <div className="relative min-h-[360px] flex-1 px-1 pt-2">
+      <div className="relative h-[300px] shrink-0 px-1 pt-2 sm:h-[380px] lg:h-auto lg:min-h-[360px] lg:flex-1 lg:shrink">
         {data === undefined && instrumentKey ? (
           <div className="absolute inset-0 grid place-items-center text-muted">Loading prices…</div>
         ) : candles.length < 2 ? (
@@ -130,7 +129,7 @@ export function ChartPanel({
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-4 border-t border-line px-4 py-3 sm:grid-cols-6">
+      <div className="grid grid-cols-3 gap-x-4 gap-y-3 border-t border-line px-4 py-3 sm:grid-cols-6">
         <Stat label="Trend (20/50 avg)" value={trend?.label ?? "—"} tone={trend?.tone} />
         <Stat
           label="RSI 14"

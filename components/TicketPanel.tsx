@@ -118,7 +118,7 @@ export function TicketPanel({
   const now = useNow();
   if (!s) {
     return (
-      <aside className="grid min-h-[520px] place-items-center rounded-lg border border-line bg-panel px-8 text-center">
+      <aside className="grid min-h-[180px] place-items-center rounded-lg border border-line bg-panel px-8 py-8 text-center lg:min-h-[520px]">
         <div>
           <h2 className="font-semibold">No trade selected</h2>
           <p className="mt-2 text-sm text-muted">Pick a signal from the board to see its entry, stop, targets and your position size.</p>
@@ -138,7 +138,7 @@ export function TicketPanel({
         <span className={`expanded rounded px-3 py-1.5 text-base font-bold ${st.solid}`}>{actionLabel(s)}</span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-lg font-semibold">{s.symbol}</div>
-          <div className="truncate text-sm text-muted">
+          <div className="line-clamp-2 text-sm text-muted lg:truncate">
             {MARKET_LABEL[s.market]}, {s.strategy}
           </div>
         </div>

@@ -29,19 +29,23 @@ export function ReadinessStrip({
   rows,
   market,
   onPick,
+  detail = false,
 }: {
   rows: MarketRow[] | null;
   market: string;
   onPick: (m: string) => void;
+  /** Show the selected market's breakdown on phones too (always shown on desktop). */
+  detail?: boolean;
 }) {
   if (!rows) {
-    return <section className="h-[132px] animate-pulse rounded-lg border border-line bg-panel" aria-label="Loading validation progress" />;
+    return <section className="h-[112px] animate-pulse rounded-lg border border-line bg-panel lg:h-[132px]" aria-label="Loading validation progress" />;
   }
   const focus = market === "all" ? null : rows.find((r) => r.market === market) ?? null;
 
   return (
     <section aria-label="Validation progress by market" className="space-y-3">
-      <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 xl:grid-cols-4">
+      {/* Phones: one row that scrolls sideways. Tablets: 2 columns. Desktop: 4. */}
+      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-px sm:overflow-hidden sm:rounded-lg sm:border sm:border-line sm:bg-line sm:px-0 xl:grid-cols-4">
         {rows.map((r) => {
           const rd = r.readiness;
           const st = STATUS[rd.decision];
@@ -51,7 +55,9 @@ export function ReadinessStrip({
               key={r.market}
               onClick={() => onPick(active ? "all" : r.market)}
               aria-pressed={active}
-              className={`group bg-panel px-4 py-4 text-left transition-colors hover:bg-raised ${active ? "bg-raised" : ""}`}
+              className={`group w-[72%] shrink-0 snap-start rounded-lg border bg-panel px-4 py-3 text-left transition-colors hover:bg-raised sm:w-auto sm:rounded-none sm:border-0 sm:py-4 ${
+                active ? "border-brass bg-raised" : "border-line"
+              }`}
             >
               <div className="flex items-baseline justify-between gap-3">
                 <span className={`font-semibold ${active ? "text-brass" : ""}`}>{r.name}</span>
@@ -80,7 +86,7 @@ export function ReadinessStrip({
       </div>
 
       {focus && (
-        <div className="rounded-lg border border-line bg-panel px-5 py-4">
+        <div className={`${detail ? "block" : "hidden lg:block"} rounded-lg border border-line bg-panel px-4 py-4 lg:px-5`}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-semibold">
               {focus.name}

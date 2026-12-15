@@ -2,16 +2,17 @@
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useQuery } from "convex/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL, TIMEFRAMES, fmtNum } from "@/lib/format";
 import { useInstall } from "@/lib/pwa";
 import { AccessPanel } from "./AccessPanel";
 import { AlertSettings } from "./AlertSettings";
-import { InstallGuide } from "./InstallGuide";
-import { NotificationCenter, type OpenTarget } from "./NotificationCenter";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { ChartPanel } from "./ChartPanel";
+import { InstallGuide } from "./InstallGuide";
+import { MobileMenu } from "./MobileMenu";
+import { NotificationCenter, type OpenTarget } from "./NotificationCenter";
 import { PerformanceCalendar } from "./PerformanceCalendar";
 import { ReadinessStrip } from "./ReadinessStrip";
 import { SettingsDrawer } from "./SettingsDrawer";
@@ -20,6 +21,7 @@ import { TicketPanel } from "./TicketPanel";
 import type { Me } from "./types";
 
 const MARKETS = ["all", "deriv", "us", "nse", "crypto"] as const;
+type Tab = "signals" | "trade" | "calendar" | "markets";
 
 /** A notification tap opens /?market=…&signal=…; read it once, then tidy the URL. */
 function initialTarget(): OpenTarget | null {
@@ -62,6 +64,50 @@ function Segmented<T extends string>({
   );
 }
 
+/** Phone-sized chip row that scrolls sideways instead of overflowing. */
+function Chips<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { key: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+      {options.map((o) => (
+        <button
+          key={o.key}
+          role="radio"
+          aria-checked={value === o.key}
+          onClick={() => onChange(o.key)}
+          className={`h-9 shrink-0 rounded-full border px-4 text-sm font-semibold whitespace-nowrap ${
+            value === o.key ? "border-brass bg-brass-soft text-text" : "border-line text-muted"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const TAB_ICONS: Record<Tab, React.ReactNode> = {
+  signals: <path d="M4 6h16M4 12h16M4 18h10" />,
+  trade: <path d="M6 4v16M6 8h3v6H6M14 6v14M14 9h3v6h-3M3 20h18" />,
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
+  markets: <path d="M4 19V9M10 19V5M16 19v-7M21 19H3" />,
+};
+const TAB_LABEL: Record<Tab, string> = { signals: "Signals", trade: "Trade", calendar: "Calendar", markets: "Markets" };
+
 export function Terminal({ me }: { me: Me }) {
   const { signOut } = useAuthActions();
   const [target] = useState(initialTarget);
@@ -69,12 +115,14 @@ export function Terminal({ me }: { me: Me }) {
   const [timeframe, setTimeframe] = useState<string>(me.settings.defaultTimeframe || "1m");
   const [allHorizons, setAllHorizons] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(target?.signalId ?? null);
+  const [instrumentKey, setInstrumentKey] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>(target?.signalId ? "trade" : "signals");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
-  const install = useInstall();
-  const [instrumentKey, setInstrumentKey] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<"desk" | "access">("desk");
+  const install = useInstall();
 
   const overview = useQuery(api.markets.overview, {});
   const signals = useQuery(api.signals.board, { market, horizon: allHorizons ? "all" : timeframe });
@@ -92,52 +140,55 @@ export function Terminal({ me }: { me: Me }) {
     instruments?.[0]?.key ??
     null;
 
-  const isAdmin = me.role === "admin" || me.role === "superadmin";
+  // Each phone tab starts at the top.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [tab]);
 
+  const isAdmin = me.role === "admin" || me.role === "superadmin";
+  const s = me.settings;
+  const canInstall = !install.installed && (install.canPrompt || install.ios);
+
+  const pickMarket = (m: string) => {
+    setMarket(m);
+    setSelectedId(null);
+    setInstrumentKey(null);
+  };
   const openTarget = (t: OpenTarget) => {
     setView("desk");
     setMarket(t.market);
     setAllHorizons(true);
     setInstrumentKey(null);
     setSelectedId(t.signalId);
+    setTab(t.signalId ? "trade" : "signals");
   };
-  const s = me.settings;
+  const show = (...tabs: Tab[]) => (tabs.includes(tab) ? "block" : "hidden lg:block");
+
+  const marketOptions = MARKETS.map((m) => ({ key: m, label: m === "all" ? "All" : MARKET_LABEL[m] }));
+  const tfOptions = TIMEFRAMES.map((t) => ({ key: t.key, label: t.label, title: t.long }));
+  const onTimeframe = (v: string) => {
+    setTimeframe(v);
+    if (!allHorizons) setSelectedId(null);
+  };
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-line bg-ink/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 lg:px-6">
+      <header className="sticky top-0 z-20 border-b border-line bg-ink/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="mx-auto flex max-w-[1600px] items-center gap-x-4 gap-y-3 px-4 py-2.5 lg:px-6 lg:py-3 xl:flex-wrap xl:gap-x-6">
           <button onClick={() => setView("desk")} className="expanded text-base font-semibold text-brass">
             Trade Desk
           </button>
           {view === "desk" && (
-            <>
-              <Segmented
-                label="Market"
-                value={market}
-                onChange={(v) => {
-                  setMarket(v);
-                  setSelectedId(null);
-                  setInstrumentKey(null);
-                }}
-                options={MARKETS.map((m) => ({ key: m, label: m === "all" ? "All" : MARKET_LABEL[m] }))}
-              />
-              <Segmented
-                label="Timeframe"
-                value={timeframe}
-                onChange={(v) => {
-                  setTimeframe(v);
-                  if (!allHorizons) setSelectedId(null);
-                }}
-                options={TIMEFRAMES.map((t) => ({ key: t.key, label: t.label, title: t.long }))}
-              />
-            </>
+            <div className="hidden items-center gap-4 lg:flex xl:gap-6">
+              <Segmented label="Market" value={market} onChange={pickMarket} options={marketOptions} />
+              <Segmented label="Timeframe" value={timeframe} onChange={onTimeframe} options={tfOptions} />
+            </div>
           )}
           <div className="ml-auto flex items-center gap-2">
-            {!install.installed && (install.canPrompt || install.ios) && (
+            {canInstall && (
               <button
                 onClick={() => setInstallOpen(true)}
-                className="rounded-md border border-brass/60 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-brass hover:border-brass"
+                className="hidden rounded-md border border-brass/60 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-brass hover:border-brass xl:block"
               >
                 Install app
               </button>
@@ -145,7 +196,7 @@ export function Terminal({ me }: { me: Me }) {
             <NotificationCenter onOpen={openTarget} onSettings={() => setAlertsOpen(true)} />
             <button
               onClick={() => setSettingsOpen(true)}
-              className="num rounded-md border border-line px-3 py-1.5 text-sm hover:border-line-strong"
+              className="num hidden rounded-md border border-line px-3 py-1.5 text-sm whitespace-nowrap hover:border-line-strong xl:block"
               title="Capital and risk used to size every trade"
             >
               <span className="text-muted">Capital </span>
@@ -156,7 +207,7 @@ export function Terminal({ me }: { me: Me }) {
             {isAdmin && (
               <button
                 onClick={() => setView(view === "access" ? "desk" : "access")}
-                className={`rounded-md border px-3 py-1.5 text-sm font-semibold ${
+                className={`hidden rounded-md border px-3 py-1.5 text-sm font-semibold lg:block ${
                   view === "access" ? "border-brass text-brass" : "border-line hover:border-line-strong"
                 }`}
               >
@@ -165,26 +216,43 @@ export function Terminal({ me }: { me: Me }) {
             )}
             <button
               onClick={() => void signOut()}
-              className="rounded-md px-3 py-1.5 text-sm whitespace-nowrap text-muted hover:text-text"
+              className="hidden rounded-md px-3 py-1.5 text-sm whitespace-nowrap text-muted hover:text-text lg:block"
               title={me.email}
             >
               Sign out
+            </button>
+            <button
+              onClick={() => setMenuOpen(true)}
+              aria-label="Menu"
+              className="grid h-9 w-9 place-items-center rounded-md border border-line text-muted xl:hidden"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
             </button>
           </div>
         </div>
       </header>
 
       {view === "access" ? (
-        <AccessPanel myRole={me.role} myEmail={me.email} />
+        <div className="pb-24 lg:pb-0">
+          <AccessPanel myRole={me.role} myEmail={me.email} />
+        </div>
       ) : (
-        <main className="mx-auto max-w-[1600px] space-y-5 px-4 py-5 lg:px-6">
-          <ReadinessStrip rows={overview ?? null} market={market} onPick={(m) => {
-              setMarket(m);
-              setSelectedId(null);
-              setInstrumentKey(null);
-            }} />
+        <main className="mx-auto max-w-[1600px] space-y-4 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:space-y-5 lg:px-6 lg:py-5">
+          {/* Phone filters: market chips on every tab; timeframe chips on Trade, and on Signals when filtering by horizon. */}
+          <div className="space-y-2 lg:hidden">
+            <Chips label="Market" value={market} onChange={pickMarket} options={marketOptions} />
+            {(tab === "trade" || (tab === "signals" && !allHorizons)) && (
+              <Chips label="Timeframe" value={timeframe} onChange={onTimeframe} options={tfOptions} />
+            )}
+          </div>
 
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+          <div className={show("signals", "markets")}>
+            <ReadinessStrip rows={overview ?? null} market={market} onPick={pickMarket} detail={tab === "markets"} />
+          </div>
+
+          <div className={`${show("trade")} lg:grid lg:gap-5 xl:grid-cols-[minmax(0,1fr)_400px]`}>
             <ChartPanel
               instrumentKey={activeInstrument}
               instruments={instruments ?? []}
@@ -196,37 +264,89 @@ export function Terminal({ me }: { me: Me }) {
               timeframe={timeframe}
               signal={selected && selected.instrumentKey === activeInstrument ? selected : null}
             />
-            <TicketPanel signal={selected} settings={s} onOpenSettings={() => setSettingsOpen(true)} />
+            <div className="mt-4 lg:mt-0">
+              <TicketPanel signal={selected} settings={s} onOpenSettings={() => setSettingsOpen(true)} />
+            </div>
           </div>
 
-          <SignalBoard
-            signals={signals ?? null}
-            selectedId={selected?.id ?? null}
-            onSelect={(sig) => {
-              setSelectedId(sig.id);
-              setInstrumentKey(sig.instrumentKey);
-            }}
-            settings={s}
-            timeframe={timeframe}
-            allHorizons={allHorizons}
-            onToggleHorizons={() => {
-              setAllHorizons(!allHorizons);
-              setSelectedId(null);
-            }}
-            marketLabel={MARKET_LABEL[market]}
-          />
+          <div className={show("signals")}>
+            <SignalBoard
+              signals={signals ?? null}
+              selectedId={selected?.id ?? null}
+              onSelect={(sig) => {
+                setSelectedId(sig.id);
+                setInstrumentKey(sig.instrumentKey);
+                setTab("trade");
+              }}
+              settings={s}
+              timeframe={timeframe}
+              allHorizons={allHorizons}
+              onToggleHorizons={() => {
+                setAllHorizons(!allHorizons);
+                setSelectedId(null);
+              }}
+              marketLabel={MARKET_LABEL[market]}
+            />
+          </div>
 
-          <PerformanceCalendar market={market} settings={s} />
+          <div className={show("calendar")}>
+            <PerformanceCalendar market={market} settings={s} />
+          </div>
 
-          <AnalyticsPanel rows={overview ?? null} market={market} />
+          <div className={show("markets")}>
+            <AnalyticsPanel rows={overview ?? null} market={market} />
+          </div>
 
-          <footer className="pb-8 pt-2 text-xs leading-relaxed text-faint">
+          <footer className={`${show("markets")} pt-2 pb-4 text-xs leading-relaxed text-faint lg:pb-8`}>
             Signals are model output, not financial advice. Markets marked as paper trading have not yet passed
             validation on unseen data. Size every position to a loss you can accept.
           </footer>
         </main>
       )}
 
+      {/* Phone and tablet tab bar */}
+      <nav
+        aria-label="Sections"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      >
+        <div className="mx-auto grid max-w-xl grid-cols-4">
+          {(Object.keys(TAB_LABEL) as Tab[]).map((t) => {
+            const active = view === "desk" && tab === t;
+            return (
+              <button
+                key={t}
+                onClick={() => {
+                  setView("desk");
+                  setTab(t);
+                }}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+                  active ? "text-brass" : "text-muted"
+                }`}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  {TAB_ICONS[t]}
+                </svg>
+                {TAB_LABEL[t]}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {menuOpen && (
+        <MobileMenu
+          me={me}
+          canInstall={canInstall}
+          isAdmin={isAdmin}
+          onClose={() => setMenuOpen(false)}
+          onCapital={() => setSettingsOpen(true)}
+          onAlerts={() => setAlertsOpen(true)}
+          onInstall={() => setInstallOpen(true)}
+          onPeople={() => setView("access")}
+          onSignOut={() => void signOut()}
+        />
+      )}
       {settingsOpen && <SettingsDrawer settings={s} onClose={() => setSettingsOpen(false)} />}
       {alertsOpen && (
         <AlertSettings
