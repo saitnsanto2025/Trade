@@ -299,3 +299,26 @@ describe("http ingest", () => {
     expect(invalid.status).toBe(422);
   });
 });
+
+describe("calendar query", () => {
+  test("returns only resolved signals inside the window", async () => {
+    const t = convexTest(schema, modules);
+    const boss = await user(t, "ephraimlichuma.w@gmail.com");
+    const mk = (id: string) => ({
+      externalId: id, market: "deriv" as const, symbol: "R_75", side: "buy" as const, action: "BUY",
+      strategy: "x", entry: 100, stop: 99, target1: 102, confidence: 60, holdMinutes: 60, holdLabel: "1 hour",
+      validFrom: NOW_S, validUntil: NOW_S + 3600, currency: "USD", analytics: {},
+    });
+    await t.mutation(internal.ingest.signals, { source: "mt5", items: [mk("a"), mk("b"), mk("c")] });
+    await t.mutation(internal.ingest.outcomes, {
+      items: [
+        { externalId: "a", status: "won", outcomeR: 2, closedAt: NOW_S - 3600 },
+        { externalId: "b", status: "lost", outcomeR: -1, closedAt: NOW_S - 40 * 86400 },
+      ],
+    });
+    const rows = await boss.as.query(api.markets.calendar, {
+      market: "all", from: (NOW_S - 86400) * 1000, to: (NOW_S + 86400) * 1000,
+    });
+    expect(rows).toEqual([expect.objectContaining({ r: 2, market: "deriv", symbol: "R_75" })]);
+  });
+});

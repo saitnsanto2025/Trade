@@ -70,6 +70,32 @@ export const overview = query({
   },
 });
 
+/**
+ * Every resolved signal with a result between two times, for the performance
+ * calendar. Bucketing into days happens in the browser, in the viewer's own
+ * time zone.
+ */
+export const calendar = query({
+  args: { market: v.string(), from: v.number(), to: v.number() },
+  handler: async (ctx, { market, from, to }) => {
+    if (!(await approvedProfile(ctx))) return null;
+    if (to - from > 400 * 86_400_000) throw new Error("Ask for at most about a year at a time.");
+    const markets = market === "all" ? MARKETS : MARKETS.filter((m) => m === market);
+    const out: { t: number; r: number; market: Market; symbol: string; side: string }[] = [];
+    for (const m of markets) {
+      const rows = await ctx.db
+        .query("signals")
+        .withIndex("by_market_closed", (q) => q.eq("market", m).gte("closedAt", from).lt("closedAt", to))
+        .collect();
+      for (const r of rows) {
+        if (r.outcomeR === undefined || r.closedAt === undefined) continue;
+        out.push({ t: r.closedAt, r: r.outcomeR, market: m, symbol: r.symbol, side: r.side });
+      }
+    }
+    return out.sort((a, b) => a.t - b.t);
+  },
+});
+
 /** Track record of resolved signals for one market (or all). */
 export const performance = query({
   args: { market: v.string(), days: v.optional(v.number()) },

@@ -8,6 +8,7 @@ import { MARKET_LABEL, TIMEFRAMES, fmtNum } from "@/lib/format";
 import { AccessPanel } from "./AccessPanel";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { ChartPanel } from "./ChartPanel";
+import { PerformanceCalendar } from "./PerformanceCalendar";
 import { ReadinessStrip } from "./ReadinessStrip";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { SignalBoard } from "./SignalBoard";
@@ -179,6 +180,8 @@ export function Terminal({ me }: { me: Me }) {
             }}
             marketLabel={MARKET_LABEL[market]}
           />
+
+          <PerformanceCalendar market={market} settings={s} />
 
           <AnalyticsPanel rows={overview ?? null} market={market} />
 
