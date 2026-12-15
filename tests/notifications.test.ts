@@ -140,3 +140,15 @@ describe("alerts", () => {
     expect((await boss.as.query(api.notifications.prefs, {}))!.pushDevices).toEqual([]);
   });
 });
+
+describe("savePrefs arguments", () => {
+  test("rejects extra fields, so the client must send only the five settings", async () => {
+    const t = convexTest(schema, modules);
+    const boss = await user(t, "ephraimlichuma.w@gmail.com");
+    const prefs = (await boss.as.query(api.notifications.prefs, {}))!;
+    // What the settings screen used to send: the whole prefs object.
+    await expect(boss.as.mutation(api.notifications.savePrefs, prefs as never)).rejects.toThrow(/extra field|Validator/i);
+    const { markets, newSignals, outcomes, validation, minConfidence } = prefs;
+    await boss.as.mutation(api.notifications.savePrefs, { markets, newSignals, outcomes, validation, minConfidence });
+  });
+});

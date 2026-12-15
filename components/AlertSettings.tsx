@@ -47,7 +47,19 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
   const [busy, setBusy] = useState(false);
   const closeBtn = useRef<HTMLButtonElement>(null);
 
-  const current = form ?? (prefs ? { ...prefs, markets: prefs.markets as M[] } : null);
+  // Only the five saved fields: savePrefs rejects anything extra (such as
+  // pushDevices or vapidPublicKey from the prefs query).
+  const current =
+    form ??
+    (prefs
+      ? {
+          markets: prefs.markets as M[],
+          newSignals: prefs.newSignals,
+          outcomes: prefs.outcomes,
+          validation: prefs.validation,
+          minConfidence: prefs.minConfidence,
+        }
+      : null);
 
   useEffect(() => {
     void pushState().then(setPush);
@@ -64,7 +76,13 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
     setBusy(true);
     setMsg(null);
     try {
-      await save(current);
+      await save({
+        markets: current.markets,
+        newSignals: current.newSignals,
+        outcomes: current.outcomes,
+        validation: current.validation,
+        minConfidence: current.minConfidence,
+      });
       setMsg({ ok: true, text: "Alert settings saved." });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message.split("\n")[0] : String(e) });
