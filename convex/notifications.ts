@@ -210,55 +210,70 @@ function price(n: number | undefined) {
 
 const ACTION_WORD: Record<string, string> = { BUY: "Buy", SELL: "Sell", EXIT: "Sell to exit" };
 
+/** Most single-signal alerts sent per market from one batch; the rest are summarised. */
+const MAX_PER_BATCH = 10;
+
+/** The trade levels, one per line, as they appear in every signal alert. */
+export function levelLines(s: Pick<Doc<"signals">, "entry" | "stop" | "target1" | "target2" | "action">): string {
+  if (s.action === "EXIT") return `Exit at ${price(s.entry)}`;
+  const lines = [`Entry ${price(s.entry)}`];
+  if (s.stop !== undefined) lines.push(`Stop loss ${price(s.stop)}`);
+  if (s.target1 !== undefined) lines.push(`Take profit ${price(s.target1)}`);
+  if (s.target2 !== undefined) lines.push(`Take profit 2 ${price(s.target2)}`);
+  return lines.join("\n");
+}
+
 /** Builds notification events for newly created signals in one batch. */
 export function signalEvents(created: Doc<"signals">[], validated: Set<Market>): Event[] {
-  const actionable = created.filter((s) => s.action in ACTION_WORD);
+  const actionable = created
+    .filter((s) => s.action in ACTION_WORD)
+    .sort((a, b) => b.confidence - a.confidence);
   const out: Event[] = [];
   for (const m of ALL_MARKETS) {
     const list = actionable.filter((s) => s.market === m);
     if (!list.length) continue;
-    const paper = validated.has(m) ? "" : " Paper trade: this market hasn't passed validation yet.";
-    if (list.length > 3) {
-      const buys = list.filter((s) => s.side === "buy").length;
-      const sells = list.length - buys;
-      out.push({
-        kind: "signal",
-        market: m,
-        tone: buys >= sells ? "buy" : "sell",
-        title: `${list.length} new ${MARKET_NAME[m]} signals`,
-        body: `${buys} to buy, ${sells} to sell or exit.${paper}`,
-        confidence: Math.max(...list.map((s) => s.confidence)),
-      });
-      continue;
-    }
-    for (const s of list) {
-      const levels =
-        s.stop !== undefined
-          ? `Entry ${price(s.entry)}, stop ${price(s.stop)}, target ${price(s.target1)}.`
-          : `At ${price(s.entry)}.`;
+    const paper = validated.has(m) ? "" : "\nPaper trade: not validated yet.";
+    for (const s of list.slice(0, MAX_PER_BATCH)) {
       out.push({
         kind: "signal",
         market: m,
         tone: s.side === "sell" ? "sell" : "buy",
         title: `${ACTION_WORD[s.action]} ${s.symbol}, ${MARKET_NAME[m]}`,
-        body: `${levels} Confidence ${Math.round(s.confidence)}. Hold ${s.holdLabel.toLowerCase()}.${paper}`,
+        body: `${levelLines(s)}\nConfidence ${Math.round(s.confidence)}, hold ${s.holdLabel.toLowerCase()}.${paper}`,
         signalId: s._id,
         confidence: s.confidence,
+      });
+    }
+    const rest = list.slice(MAX_PER_BATCH);
+    if (rest.length) {
+      out.push({
+        kind: "signal",
+        market: m,
+        tone: "neutral",
+        title: `${rest.length} more ${MARKET_NAME[m]} signals`,
+        body: "Open the desk to see their entry, stop loss and take profit.",
+        confidence: Math.max(...rest.map((x) => x.confidence)),
       });
     }
   }
   return out;
 }
 
-export function outcomeEvent(s: Doc<"signals">, status: string, r: number | undefined): Event | null {
+export function outcomeEvent(
+  s: Doc<"signals">,
+  status: string,
+  r: number | undefined,
+  exitPrice?: number,
+): Event | null {
   if (status !== "won" && status !== "lost") return null;
-  const rText = r === undefined ? "" : ` ${r >= 0 ? "+" : ""}${r.toFixed(2)}R.`;
+  const rText = r === undefined ? "" : `, ${r >= 0 ? "+" : ""}${r.toFixed(2)}R`;
+  const exit = exitPrice === undefined ? "" : `\nClosed at ${price(exitPrice)}${rText}`;
   return {
     kind: "outcome",
     market: s.market,
     tone: status === "won" ? "buy" : "sell",
     title: `${s.symbol} ${s.side === "sell" ? "sell" : "buy"} ${status === "won" ? "closed in profit" : "closed at a loss"}`,
-    body: `${MARKET_NAME[s.market]}, ${s.strategy}.${rText}`,
+    body: `${levelLines(s)}${exit || (rText ? `\nResult${rText.slice(1)}` : "")}\n${MARKET_NAME[s.market]}, ${s.strategy}.`,
     signalId: s._id,
   };
 }

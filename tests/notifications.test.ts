@@ -59,8 +59,9 @@ describe("alerts", () => {
     const inbox = await boss.as.query(api.notifications.inbox, {});
     expect(inbox!.unread).toBe(1);
     expect(inbox!.items[0]).toMatchObject({ kind: "signal", market: "crypto", tone: "buy", title: "Buy SOLUSDT, Crypto" });
-    expect(inbox!.items[0].body).toContain("Entry 180.00, stop 165.00, target 210.00");
-    expect(inbox!.items[0].body).toContain("Paper trade");
+    expect(inbox!.items[0].body).toBe(
+      "Entry 180.00\nStop loss 165.00\nTake profit 210.00\nConfidence 80, hold 20 days.\nPaper trade: not validated yet.",
+    );
     // Pending users get nothing.
     expect(await pending.as.query(api.notifications.inbox, {})).toBeNull();
 
@@ -69,16 +70,28 @@ describe("alerts", () => {
     expect((await boss.as.query(api.notifications.inbox, {}))!.items).toHaveLength(1);
   });
 
-  test("a big batch becomes one summary per market", async () => {
+  test("every signal in a batch gets its own alert with entry, stop loss and take profit", async () => {
     const t = convexTest(schema, modules);
     const boss = await user(t, "ephraimlichuma.w@gmail.com");
+    const names = Array.from({ length: 12 }, (_, i) => `P${i}`);
     await t.mutation(internal.ingest.signals, {
       source: "stock-ai",
-      items: ["A", "B", "C", "D", "E"].map((x, i) => sig(x, { symbol: `${x}USDT`, side: i < 3 ? "buy" : "sell", action: i < 3 ? "BUY" : "EXIT" })),
+      items: [
+        ...names.map((x, i) => sig(x, { symbol: `${x}USDT`, confidence: 60 + i, target2: 230 })),
+        sig("exit", { market: "us", symbol: "NVDA", side: "sell", action: "EXIT", stop: undefined, target1: undefined, entry: 103, currency: "USD" }),
+      ],
     });
-    const inbox = await boss.as.query(api.notifications.inbox, {});
-    expect(inbox!.items).toHaveLength(1);
-    expect(inbox!.items[0]).toMatchObject({ title: "5 new Crypto signals", body: expect.stringContaining("3 to buy, 2 to sell") });
+    const items = (await boss.as.query(api.notifications.inbox, {}))!.items;
+    const crypto = items.filter((i) => i.market === "crypto");
+    // 10 individual alerts (highest confidence first) and one for the rest.
+    expect(crypto.filter((i) => i.signalId)).toHaveLength(10);
+    expect(crypto.find((i) => !i.signalId)!.title).toBe("2 more Crypto signals");
+    for (const a of crypto.filter((i) => i.signalId)) {
+      expect(a.body).toMatch(/^Entry 180\.00\nStop loss 165\.00\nTake profit 210\.00\nTake profit 2 230\.00\n/);
+    }
+    const exit = items.find((i) => i.market === "us")!;
+    expect(exit).toMatchObject({ title: "Sell to exit NVDA, US stocks", tone: "sell" });
+    expect(exit.body.startsWith("Exit at 103.00\n")).toBe(true);
   });
 
   test("results and validation changes, and marking read", async () => {
@@ -93,8 +106,8 @@ describe("alerts", () => {
     });
     expect((await boss.as.query(api.notifications.inbox, {}))!.items).toHaveLength(0); // new signals off
 
-    await t.mutation(internal.ingest.outcomes, { items: [{ externalId: "m1", status: "won", outcomeR: 2, closedAt: NOW_S }] });
-    await t.mutation(internal.ingest.outcomes, { items: [{ externalId: "m1", status: "won", outcomeR: 2, closedAt: NOW_S }] });
+    await t.mutation(internal.ingest.outcomes, { items: [{ externalId: "m1", status: "won", outcomePrice: 98, outcomeR: 2, closedAt: NOW_S }] });
+    await t.mutation(internal.ingest.outcomes, { items: [{ externalId: "m1", status: "won", outcomePrice: 98, outcomeR: 2, closedAt: NOW_S }] });
     const readiness = (decision: "continue" | "pass") => ({
       items: [{ market: "crypto" as const, stage: "x", percent: 50, decision, criteria: "c", tracks: [], notes: [] }],
     });
@@ -104,7 +117,9 @@ describe("alerts", () => {
 
     let inbox = await boss.as.query(api.notifications.inbox, {});
     expect(inbox!.items.map((i) => i.title)).toEqual(["Crypto passed validation", "R_75 sell closed in profit"]);
-    expect(inbox!.items[1].body).toContain("+2.00R");
+    expect(inbox!.items[1].body).toBe(
+      "Entry 100.00\nStop loss 101.00\nTake profit 98.00\nClosed at 98.00, +2.00R\nDeriv, Swing 20d.",
+    );
 
     await boss.as.mutation(api.notifications.markRead, { id: inbox!.items[0].id as Id<"notifications"> });
     expect((await boss.as.query(api.notifications.inbox, {}))!.unread).toBe(1);

@@ -31,7 +31,7 @@ function Row({ n, now, onOpen }: { n: Item; now: number; onOpen: (n: Item) => vo
       <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${TONE_DOT[n.tone]} ${n.read ? "opacity-40" : ""}`} />
       <span className="min-w-0 flex-1">
         <span className={`block text-sm ${n.read ? "text-muted" : "font-semibold"}`}>{n.title}</span>
-        <span className="mt-0.5 block text-xs text-muted">{n.body}</span>
+        <span className="num mt-0.5 block text-xs whitespace-pre-line text-muted">{n.body}</span>
         <span className="mt-1 block text-xs text-faint">
           {MARKET_LABEL[n.market]}, {relTime(n.createdAt, now)}
         </span>
@@ -154,7 +154,7 @@ export function NotificationCenter({ onOpen, onSettings }: { onOpen: (t: OpenTar
           >
             <button onClick={() => activate(n)} className="min-w-0 flex-1 text-left">
               <span className="block text-sm font-semibold">{n.title}</span>
-              <span className="mt-0.5 block text-xs text-muted">{n.body}</span>
+              <span className="num mt-0.5 block text-xs whitespace-pre-line text-muted">{n.body}</span>
             </button>
             <button
               onClick={() => setToasts((t) => t.filter((x) => x.id !== n.id))}

@@ -284,7 +284,7 @@ export const outcomes = internalMutation({
       if (!s) continue;
       // Only the first result for a signal is news.
       if (s.outcomeR === undefined) {
-        const e = outcomeEvent(s, o.status, o.outcomeR);
+        const e = outcomeEvent(s, o.status, o.outcomeR, o.outcomePrice);
         if (e) events.push(e);
       }
       await ctx.db.patch(s._id, {
