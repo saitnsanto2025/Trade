@@ -175,6 +175,19 @@ describe("live crypto refresh", () => {
 });
 
 describe("US and NSE", () => {
+  test("a stock that stopped trading isn't blamed on the job, and a data file isn't a stock", async () => {
+    const t = convexTest(schema, modules);
+    const as = await boss(t);
+    await send(t, "nse", "SCOM", walk(400, 5));
+    await send(t, "nse", "ARM", walk(400, 6, today - 150 * DAY));
+    await t.run(async (ctx) => { await ctx.db.insert("instruments", { key: "nse:nse_phase3_research", market: "nse", symbol: "nse_phase3_research", name: "x", currency: "KES", updatedAt: 1 }); });
+    await t.action(internal.cycle.refreshStocks, {});
+    const board = (await as.query(api.signals.board, { market: "nse", horizon: "all" }))!;
+    expect(board.map((s) => s.symbol).sort()).toEqual(["ARM", "SCOM"]);
+    expect(board.find((s) => s.symbol === "ARM")!.analytics.reasons![0]).toContain("may be suspended or rarely traded");
+    expect((await as.query(api.cycle.evidence, { market: "nse" }))!.total).toBe(2);
+  });
+
   test("a share split is not read as a bargain", () => {
     const s = walk(500, 5);
     s.close = s.close.map((c, i) => (i >= 480 ? c / 10 : c));
@@ -212,7 +225,9 @@ describe("US and NSE", () => {
     expect(nse.find((s) => s.symbol === "FMLY")!.analytics.reasons![0]).toContain("Only 50 days");
     const us = (await as.query(api.signals.board, { market: "us", horizon: "all" }))!;
     expect(us.find((s) => s.symbol === "MSFT")).toMatchObject({ action: "WAIT", side: "neutral" });
-    expect(us.find((s) => s.symbol === "MSFT")!.analytics.reasons![0]).toContain("Prices stopped on");
+    expect(us.find((s) => s.symbol === "MSFT")!.analytics.reasons![0]).toContain("No new price since");
+    // If the whole market is old, it is the job.
+    expect(stockSnapshot({ market: "us", symbol: "X", currency: "USD" }, walk(400, 9, today - 20 * DAY), Date.now(), today - 20 * DAY).problem).toContain("Prices stopped on");
 
     // Nothing new has arrived, so nothing is recalculated.
     expect(await t.action(internal.cycle.refreshStocks, {})).toBe(0);

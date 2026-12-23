@@ -150,6 +150,7 @@ export function stockSnapshot(
   id: { market: "us" | "nse"; symbol: string; name?: string; currency: string },
   raw: Series,
   now: number,
+  marketLast = 0, // newest price date of any stock in this market
 ): Snapshot {
   const checked: Series & { unsure?: number } = id.market === "nse" ? adjustNse(raw) : raw;
   const s = afterSplit(checked);
@@ -158,6 +159,9 @@ export function stockSnapshot(
   const base = { ...id, phase: null, score: null, up: null, since: last ?? now, price: n ? s.close[n - 1] : null, asOf: last };
   if (last == null) return { ...base, problem: "No prices received yet." };
   if (now - last > (STOCK_MAX_AGE_DAYS + 1) * DAY) {
+    if (now - marketLast <= (STOCK_MAX_AGE_DAYS + 1) * DAY) {
+      return { ...base, problem: `No new price since ${new Date(last).toISOString().slice(0, 10)}, while other stocks here are up to date. It may be suspended or rarely traded, so no signal is given.` };
+    }
     return { ...base, problem: `Prices stopped on ${new Date(last).toISOString().slice(0, 10)}. The nightly job isn't sending new ones, so no signal is given.` };
   }
   if (checked.unsure) {
