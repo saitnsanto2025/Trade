@@ -4,6 +4,8 @@ import { internal } from "./_generated/api";
 const crons = cronJobs();
 
 crons.interval("expire stale signals", { minutes: 5 }, internal.maintenance.expireSignals, {});
+crons.interval("DCA cycle: crypto", { hours: 1 }, internal.cycle.refreshCrypto, {});
+crons.interval("DCA cycle: US and NSE stocks", { hours: 1 }, internal.cycle.refreshStocks, {});
 crons.daily("prune old candles", { hourUTC: 2, minuteUTC: 17 }, internal.maintenance.pruneCandles, {});
 
 crons.daily("prune old notifications", { hourUTC: 2, minuteUTC: 41 }, internal.notifications.prune, {});

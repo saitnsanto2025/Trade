@@ -52,6 +52,8 @@ export const analytics = v.object({
   score: v.optional(v.number()),
   expectedUpsidePct: v.optional(v.number()),
   expectedDrawdownPct: v.optional(v.number()),
+  phase: v.optional(v.string()), // DCA cycle phase
+  plan: v.optional(v.string()), // what to do each week
 });
 
 export const track = v.object({
@@ -129,7 +131,7 @@ export default defineSchema({
 
   signals: defineTable({
     externalId: v.string(),
-    source: v.union(v.literal("mt5"), v.literal("stock-ai")),
+    source: v.union(v.literal("mt5"), v.literal("stock-ai"), v.literal("cycle")),
     instrumentKey: v.string(),
     market,
     symbol: v.string(),
@@ -159,6 +161,37 @@ export default defineSchema({
     .index("by_status_market", ["status", "market"])
     .index("by_instrument", ["instrumentKey", "createdAt"])
     .index("by_market_closed", ["market", "closedAt"]),
+
+  // Latest DCA cycle reading for each coin and stock.
+  cycle: defineTable({
+    key: v.string(), // "<market>:<symbol>"
+    market: v.union(v.literal("us"), v.literal("nse"), v.literal("crypto")),
+    symbol: v.string(),
+    name: v.string(),
+    currency: v.string(),
+    phase: v.optional(v.string()),
+    score: v.optional(v.number()),
+    up: v.optional(v.boolean()),
+    since: v.number(),
+    price: v.optional(v.number()),
+    asOf: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    indicators: v.array(v.object({ key: v.string(), value: v.optional(v.number()), rank: v.optional(v.number()) })),
+    sources: v.array(v.string()),
+    startedAt: v.number(), // when live tracking began
+    live: v.optional(v.object({ weeks: v.number(), plan: v.number(), plain: v.number() })),
+    updatedAt: v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_market", ["market"]),
+
+  // Each trader's own readings of indicators that have no free data feed.
+  cycleReadings: defineTable({
+    userId: v.id("users"),
+    key: v.string(),
+    label: v.string(),
+    at: v.number(),
+  }).index("by_user_key", ["userId", "key"]),
 
   // What each user wants to be alerted about.
   alertPrefs: defineTable({

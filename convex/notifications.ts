@@ -239,7 +239,9 @@ export function signalEvents(created: Doc<"signals">[], validated: Set<Market>):
         market: m,
         tone: s.side === "sell" ? "sell" : "buy",
         title: `${ACTION_WORD[s.action]} ${s.symbol}, ${MARKET_NAME[m]}`,
-        body: `${levelLines(s)}\nConfidence ${Math.round(s.confidence)}, hold ${s.holdLabel.toLowerCase()}.${paper}`,
+        body: s.analytics.plan
+          ? `${s.analytics.phase}. ${s.analytics.plan}.\nPrice ${price(s.entry)}.${paper}`
+          : `${levelLines(s)}\nConfidence ${Math.round(s.confidence)}, hold ${s.holdLabel.toLowerCase()}.${paper}`,
         signalId: s._id,
         confidence: s.confidence,
       });

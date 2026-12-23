@@ -5,9 +5,9 @@ The web platform for both trading bots. One desk for four markets:
 | Market | Source | Style |
 | --- | --- | --- |
 | Deriv | `mt5` bot (Go), live 5-minute candles | Intraday scalps, up to 4 hours |
-| US stocks | `Data-collector` nightly job (Python) | 5-session swing trades |
-| NSE Kenya | `Data-collector` nightly job | 60-session position trades |
-| Crypto | `Data-collector` nightly job | 20- and 90-day trades on Binance USDT pairs |
+| US stocks | Prices from the `Data-collector` nightly job | DCA by market cycle, plus the model's 5-session swings |
+| NSE Kenya | Prices from the nightly job, all listed companies | DCA by market cycle, plus the model's 60-session trades |
+| Crypto | The platform itself, every hour | DCA by market cycle, BTC, ETH, SOL and AAVE only |
 
 For every signal it shows the entry, stop loss, take profits, holding period and exit date. It also shows the model's confidence and the reasons behind the signal. The position size is worked out from each trader's own capital and risk per trade. Buys are green and sells are red.
 
@@ -30,7 +30,8 @@ Data-collector ───┘     signals, candles, outcomes, readiness
 ```
 
 - **mt5**: `internal/platform` posts every new signal (at most one live signal per symbol). It also posts each closed 5-minute candle, follows each signal to its stop, target or 4-hour limit, and reports validation progress. Validation means 200 resolved signals that make money after costs, overall and in both halves.
-- **Data-collector**: `app/publish_to_platform.py` runs at the end of every nightly job. It sends the trade plan (BUY / HOLD / EXIT / AVOID / WAIT), daily candles, closed-trade results, and validation progress from the forward-validation ledgers.
+- **DCA cycle** (`convex/cycle.ts`): runs here every hour, so crypto needs no bot. It fetches prices (Binance, or Coinbase) and on-chain data (Coin Metrics, or blockchain.com), and gives every US and NSE stock a signal from the candles the nightly job sends. A stock with missing or old prices shows the reason instead of a signal. Rules and test results: [docs/DCA_BACKTEST.md](docs/DCA_BACKTEST.md). To run it at once: Convex dashboard → Functions → `cycle:refreshCrypto` or `cycle:refreshStocks` → Run.
+- **Data-collector**: `app/publish_to_platform.py` runs at the end of every nightly job. It sends the US and NSE trade plan (BUY / HOLD / EXIT / WAIT), daily candles, closed-trade results, and validation progress. Crypto from this job is ignored.
 
 ## Access
 

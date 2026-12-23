@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as candles from "../candles.js";
 import type * as crons from "../crons.js";
+import type * as cycle from "../cycle.js";
 import type * as http from "../http.js";
 import type * as ingest from "../ingest.js";
 import type * as maintenance from "../maintenance.js";
@@ -32,6 +33,7 @@ declare const fullApi: ApiFromModules<{
   "auth": typeof auth;
   "candles": typeof candles;
   "crons": typeof crons;
+  "cycle": typeof cycle;
   "http": typeof http;
   "ingest": typeof ingest;
   "maintenance": typeof maintenance;

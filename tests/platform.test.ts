@@ -113,7 +113,7 @@ describe("ingest and read", () => {
       analytics: { reasons: ["Top 5 by Swing20 Alpha"], rank: 2, rankOf: 180 },
     };
     await t.mutation(internal.ingest.signals, {
-      source: "stock-ai",
+      source: "cycle",
       items: [
         { ...sig, externalId: "crypto:swing:SOLUSDT:2026-12-14" },
         { ...sig, externalId: "crypto:swing:ETHUSDT:2026-12-14", symbol: "ETHUSDT", confidence: 61 },
@@ -130,7 +130,7 @@ describe("ingest and read", () => {
 
     // Next night's snapshot drops ETH: it is closed, SOL stays.
     await t.mutation(internal.ingest.signals, {
-      source: "stock-ai",
+      source: "cycle",
       items: [{ ...sig, externalId: "crypto:swing:SOLUSDT:2026-12-14" }],
       snapshotMarkets: ["crypto"],
     });

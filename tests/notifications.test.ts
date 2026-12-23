@@ -20,7 +20,7 @@ async function user(t: ReturnType<typeof convexTest>, email: string) {
 
 const sig = (id: string, over: Record<string, unknown> = {}) => ({
   externalId: id,
-  market: "crypto" as const,
+  market: "nse" as const,
   symbol: "SOLUSDT",
   side: "buy" as const,
   action: "BUY",
@@ -44,7 +44,7 @@ describe("alerts", () => {
     const boss = await user(t, "ephraimlichuma.w@gmail.com");
     const pending = await user(t, "waiting@example.com");
     await boss.as.mutation(api.notifications.savePrefs, {
-      markets: ["crypto"], newSignals: true, outcomes: true, validation: true, minConfidence: 70,
+      markets: ["nse"], newSignals: true, outcomes: true, validation: true, minConfidence: 70,
     });
 
     await t.mutation(internal.ingest.signals, {
@@ -58,7 +58,7 @@ describe("alerts", () => {
     });
     const inbox = await boss.as.query(api.notifications.inbox, {});
     expect(inbox!.unread).toBe(1);
-    expect(inbox!.items[0]).toMatchObject({ kind: "signal", market: "crypto", tone: "buy", title: "Buy SOLUSDT, Crypto" });
+    expect(inbox!.items[0]).toMatchObject({ kind: "signal", market: "nse", tone: "buy", title: "Buy SOLUSDT, NSE Kenya" });
     expect(inbox!.items[0].body).toBe(
       "Entry 180.00\nStop loss 165.00\nTake profit 210.00\nConfidence 80, hold 20 days.\nPaper trade: not validated yet.",
     );
@@ -82,16 +82,34 @@ describe("alerts", () => {
       ],
     });
     const items = (await boss.as.query(api.notifications.inbox, {}))!.items;
-    const crypto = items.filter((i) => i.market === "crypto");
+    const nse = items.filter((i) => i.market === "nse");
     // 10 individual alerts (highest confidence first) and one for the rest.
-    expect(crypto.filter((i) => i.signalId)).toHaveLength(10);
-    expect(crypto.find((i) => !i.signalId)!.title).toBe("2 more Crypto signals");
-    for (const a of crypto.filter((i) => i.signalId)) {
+    expect(nse.filter((i) => i.signalId)).toHaveLength(10);
+    expect(nse.find((i) => !i.signalId)!.title).toBe("2 more NSE Kenya signals");
+    for (const a of nse.filter((i) => i.signalId)) {
       expect(a.body).toMatch(/^Entry 180\.00\nStop loss 165\.00\nTake profit 210\.00\nTake profit 2 230\.00\n/);
     }
     const exit = items.find((i) => i.market === "us")!;
     expect(exit).toMatchObject({ title: "Sell to exit NVDA, US stocks", tone: "sell" });
     expect(exit.body.startsWith("Exit at 103.00\n")).toBe(true);
+  });
+
+  test("a stock's DCA cycle alerts only when its action changes; the first load is quiet", async () => {
+    const t = convexTest(schema, modules);
+    const boss = await user(t, "ephraimlichuma.w@gmail.com");
+    const send = (id: string, action: string, side = "buy") =>
+      t.mutation(internal.ingest.signals, {
+        source: "cycle", snapshotMarkets: ["nse"],
+        items: [sig(id, { action, side, strategy: "DCA cycle", stop: undefined, target1: undefined, analytics: { phase: "DCA", plan: "Invest weekly" } })] as never,
+      });
+    const count = async () => (await boss.as.query(api.notifications.inbox, {}))!.items.length;
+    await send("p1", "BUY");
+    expect(await count()).toBe(0);
+    await send("p2", "BUY"); // new phase, same action
+    expect(await count()).toBe(0);
+    await send("p3", "SELL", "sell");
+    expect(await count()).toBe(1);
+    expect((await boss.as.query(api.notifications.inbox, {}))!.items[0].body).toContain("DCA. Invest weekly.");
   });
 
   test("results and validation changes, and marking read", async () => {

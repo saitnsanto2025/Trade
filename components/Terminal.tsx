@@ -10,6 +10,7 @@ import { AccessPanel } from "./AccessPanel";
 import { AlertSettings } from "./AlertSettings";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { ChartPanel } from "./ChartPanel";
+import { CyclePanel } from "./CyclePanel";
 import { InstallGuide } from "./InstallGuide";
 import { MobileMenu } from "./MobileMenu";
 import { NotificationCenter, type OpenTarget } from "./NotificationCenter";
@@ -251,6 +252,12 @@ export function Terminal({ me }: { me: Me }) {
           <div className={show("signals", "markets")}>
             <ReadinessStrip rows={overview ?? null} market={market} onPick={pickMarket} detail={tab === "markets"} />
           </div>
+
+          {(market === "crypto" || market === "all") && (
+            <div className={show("signals")}>
+              <CyclePanel />
+            </div>
+          )}
 
           <div className={`${show("trade")} lg:grid lg:gap-5 xl:grid-cols-[minmax(0,1fr)_400px]`}>
             <ChartPanel

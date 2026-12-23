@@ -2,15 +2,16 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { approvedProfile } from "./lib/access";
+import { tracked } from "../lib/cycle/assets";
 
 export const MARKETS = ["deriv", "us", "nse", "crypto"] as const;
 type Market = (typeof MARKETS)[number];
 
 export const MARKET_INFO: Record<Market, { name: string; venue: string; currency: string; style: string }> = {
   deriv: { name: "Deriv", venue: "MT5, synthetic indices and crypto CFDs", currency: "USD", style: "Intraday scalping, 5-minute candles" },
-  us: { name: "US stocks", venue: "NYSE / Nasdaq", currency: "USD", style: "5-session swing trades" },
-  nse: { name: "NSE Kenya", venue: "Nairobi Securities Exchange", currency: "KES", style: "60-session position trades" },
-  crypto: { name: "Crypto", venue: "Binance spot, USDT pairs", currency: "USDT", style: "20- and 90-day swing and position trades" },
+  us: { name: "US stocks", venue: "NYSE / Nasdaq", currency: "USD", style: "DCA by market cycle, plus 5-session swings" },
+  nse: { name: "NSE Kenya", venue: "Nairobi Securities Exchange", currency: "KES", style: "DCA by market cycle, plus 60-session trades" },
+  crypto: { name: "Crypto", venue: "BTC, ETH, SOL and AAVE", currency: "USDT", style: "Weekly buying by market cycle (DCA)" },
 };
 
 const NOT_STARTED = (m: Market) => ({
@@ -39,7 +40,7 @@ export const overview = query({
         .query("signals")
         .withIndex("by_status_market", (q) => q.eq("status", "active").eq("market", m))
         .collect();
-      const live = active.filter((s) => s.validUntil > now);
+      const live = active.filter((s) => s.validUntil > now && tracked(s.market, s.symbol));
       const buys = live.filter((s) => s.side === "buy" && s.action !== "HOLD" && s.action !== "WAIT");
       const sells = live.filter((s) => s.side === "sell");
       const lastSignal = live.reduce((t, s) => Math.max(t, s.updatedAt), 0);
@@ -88,7 +89,7 @@ export const calendar = query({
         .withIndex("by_market_closed", (q) => q.eq("market", m).gte("closedAt", from).lt("closedAt", to))
         .collect();
       for (const r of rows) {
-        if (r.outcomeR === undefined || r.closedAt === undefined) continue;
+        if (r.outcomeR === undefined || r.closedAt === undefined || !tracked(r.market, r.symbol)) continue;
         out.push({ t: r.closedAt, r: r.outcomeR, market: m, symbol: r.symbol, side: r.side });
       }
     }
@@ -109,7 +110,7 @@ export const performance = query({
         .query("signals")
         .withIndex("by_market_closed", (q) => q.eq("market", m).gte("closedAt", since))
         .collect();
-      resolved.push(...rows.filter((r) => r.outcomeR !== undefined));
+      resolved.push(...rows.filter((r) => r.outcomeR !== undefined && tracked(r.market, r.symbol)));
     }
     const won = resolved.filter((r) => (r.outcomeR ?? 0) > 0).length;
     const totalR = resolved.reduce((a, r) => a + (r.outcomeR ?? 0), 0);

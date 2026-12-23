@@ -3,6 +3,7 @@
 import { MARKET_LABEL, TIMEFRAMES, fmtDate, fmtMoney, fmtNum, fmtPrice, relTime } from "@/lib/format";
 import { sizePosition, type TraderSettings } from "@/lib/sizing";
 import { actionLabel, sideStyle } from "./TicketPanel";
+import { STRATEGY } from "@/lib/cycle/signal";
 import type { Signal } from "./types";
 
 const HORIZON_LABEL: Record<string, string> = Object.fromEntries(TIMEFRAMES.map((t) => [t.key, t.label]));
@@ -83,6 +84,11 @@ export function SignalBoard({
                       {s.validated ? "Validated" : "Paper"}
                     </span>
                   </div>
+                  {s.strategy === STRATEGY ? (
+                    <p className="mt-2 text-sm">
+                      <span className={`font-semibold ${st.text}`}>{s.analytics.phase ?? "No signal"}.</span> {s.analytics.plan ?? s.analytics.reasons?.[0]}
+                    </p>
+                  ) : (
                   <div className="num mt-2 grid grid-cols-3 gap-2 text-sm">
                     <div>
                       <div className="text-xs text-muted">Entry</div>
@@ -97,6 +103,7 @@ export function SignalBoard({
                       <span className={st.text}>{fmtPrice(s.target1)}</span>
                     </div>
                   </div>
+                  )}
                   <div className="num mt-2 flex justify-between text-xs text-muted">
                     <span>
                       {s.holdLabel}, confidence {fmtNum(s.confidence, 0)}
@@ -159,9 +166,18 @@ export function SignalBoard({
                       <div className="text-xs text-muted">{HORIZON_LABEL[s.horizon]} horizon</div>
                     </td>
                     <td className="num px-2 py-2.5 text-right">{fmtPrice(s.entry)}</td>
-                    <td className="num px-2 py-2.5 text-right text-muted">{fmtPrice(s.stop)}</td>
-                    <td className={`num px-2 py-2.5 text-right ${st.text}`}>{fmtPrice(s.target1)}</td>
-                    <td className="num px-2 py-2.5 text-right">{size.ok && size.rr1 != null ? `${size.rr1.toFixed(2)} : 1` : "—"}</td>
+                    {s.strategy === STRATEGY ? (
+                      <td colSpan={3} className="max-w-[340px] px-2 py-2.5">
+                        <div className={`font-semibold ${st.text}`}>{s.analytics.phase ?? "No signal"}</div>
+                        <div className="text-xs text-muted">{s.analytics.plan ?? s.analytics.reasons?.[0]}</div>
+                      </td>
+                    ) : (
+                      <>
+                        <td className="num px-2 py-2.5 text-right text-muted">{fmtPrice(s.stop)}</td>
+                        <td className={`num px-2 py-2.5 text-right ${st.text}`}>{fmtPrice(s.target1)}</td>
+                        <td className="num px-2 py-2.5 text-right">{size.ok && size.rr1 != null ? `${size.rr1.toFixed(2)} : 1` : "—"}</td>
+                      </>
+                    )}
                     <td className="px-2 py-2.5">
                       <div className="flex items-center gap-2">
                         <div className="h-1.5 w-16 rounded-full bg-line">
@@ -171,11 +187,17 @@ export function SignalBoard({
                       </div>
                     </td>
                     <td className="num px-2 py-2.5 text-right">
-                      {size.ok ? fmtMoney(size.stake ?? size.notional, size.currency) : <span className="text-faint">—</span>}
+                      {s.strategy === STRATEGY ? <span className="text-muted">Weekly</span> : size.ok ? fmtMoney(size.stake ?? size.notional, size.currency) : <span className="text-faint">—</span>}
                     </td>
                     <td className="px-2 py-2.5">
-                      <div className="num">{fmtDate(s.validUntil, s.market === "deriv")}</div>
-                      <div className="text-xs text-muted">{relTime(s.validUntil)}</div>
+                      {s.strategy === STRATEGY ? (
+                        <div className="text-muted">Phase change</div>
+                      ) : (
+                        <>
+                          <div className="num">{fmtDate(s.validUntil, s.market === "deriv")}</div>
+                          <div className="text-xs text-muted">{relTime(s.validUntil)}</div>
+                        </>
+                      )}
                     </td>
                     <td className="py-2.5 pr-4 pl-2">
                       <span className={`text-xs font-semibold ${s.validated ? "text-buy" : "text-brass"}`}>
