@@ -17,6 +17,7 @@ import type * as ingest from "../ingest.js";
 import type * as maintenance from "../maintenance.js";
 import type * as markets from "../markets.js";
 import type * as pushData from "../pushData.js";
+import type * as plans from "../plans.js";
 import type * as push from "../push.js";
 import type * as notifications from "../notifications.js";
 import type * as signals from "../signals.js";
@@ -39,6 +40,7 @@ declare const fullApi: ApiFromModules<{
   "maintenance": typeof maintenance;
   "markets": typeof markets;
   "pushData": typeof pushData;
+  "plans": typeof plans;
   "push": typeof push;
   "notifications": typeof notifications;
   "signals": typeof signals;

@@ -13,16 +13,18 @@ import { ChartPanel } from "./ChartPanel";
 import { CyclePanel } from "./CyclePanel";
 import { InstallGuide } from "./InstallGuide";
 import { MobileMenu } from "./MobileMenu";
+import { MyPlan } from "./MyPlan";
 import { NotificationCenter, type OpenTarget } from "./NotificationCenter";
 import { PerformanceCalendar } from "./PerformanceCalendar";
 import { ReadinessStrip } from "./ReadinessStrip";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { SignalBoard } from "./SignalBoard";
+import { StockEvidence } from "./StockEvidence";
 import { TicketPanel } from "./TicketPanel";
 import type { Me } from "./types";
 
 const MARKETS = ["all", "deriv", "us", "nse", "crypto"] as const;
-type Tab = "signals" | "trade" | "calendar" | "markets";
+type Tab = "signals" | "plan" | "trade" | "calendar" | "markets";
 
 /** A notification tap opens /?market=…&signal=…; read it once, then tidy the URL. */
 function initialTarget(): OpenTarget | null {
@@ -98,6 +100,7 @@ function Chips<T extends string>({
 
 const TAB_ICONS: Record<Tab, React.ReactNode> = {
   signals: <path d="M4 6h16M4 12h16M4 18h10" />,
+  plan: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   trade: <path d="M6 4v16M6 8h3v6H6M14 6v14M14 9h3v6h-3M3 20h18" />,
   calendar: (
     <>
@@ -107,7 +110,7 @@ const TAB_ICONS: Record<Tab, React.ReactNode> = {
   ),
   markets: <path d="M4 19V9M10 19V5M16 19v-7M21 19H3" />,
 };
-const TAB_LABEL: Record<Tab, string> = { signals: "Signals", trade: "Trade", calendar: "Calendar", markets: "Markets" };
+const TAB_LABEL: Record<Tab, string> = { signals: "Signals", plan: "My plan", trade: "Trade", calendar: "Calendar", markets: "Markets" };
 
 export function Terminal({ me }: { me: Me }) {
   const { signOut } = useAuthActions();
@@ -243,7 +246,7 @@ export function Terminal({ me }: { me: Me }) {
         <main className="mx-auto max-w-[1600px] space-y-4 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:space-y-5 lg:px-6 lg:py-5">
           {/* Phone filters: market chips on every tab; timeframe chips on Trade, and on Signals when filtering by horizon. */}
           <div className="space-y-2 lg:hidden">
-            <Chips label="Market" value={market} onChange={pickMarket} options={marketOptions} />
+            {tab !== "plan" && <Chips label="Market" value={market} onChange={pickMarket} options={marketOptions} />}
             {(tab === "trade" || (tab === "signals" && !allHorizons)) && (
               <Chips label="Timeframe" value={timeframe} onChange={onTimeframe} options={tfOptions} />
             )}
@@ -258,6 +261,10 @@ export function Terminal({ me }: { me: Me }) {
               <CyclePanel />
             </div>
           )}
+
+          <div className={show("plan")}>
+            <MyPlan />
+          </div>
 
           <div className={`${show("trade")} lg:grid lg:gap-5 xl:grid-cols-[minmax(0,1fr)_400px]`}>
             <ChartPanel
@@ -296,6 +303,12 @@ export function Terminal({ me }: { me: Me }) {
             />
           </div>
 
+          {(market === "us" || market === "nse") && (
+            <div className={show("signals")}>
+              <StockEvidence key={market} market={market} />
+            </div>
+          )}
+
           <div className={show("calendar")}>
             <PerformanceCalendar market={market} settings={s} />
           </div>
@@ -316,7 +329,7 @@ export function Terminal({ me }: { me: Me }) {
         aria-label="Sections"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-4">
+        <div className="mx-auto grid max-w-xl grid-cols-5">
           {(Object.keys(TAB_LABEL) as Tab[]).map((t) => {
             const active = view === "desk" && tab === t;
             return (

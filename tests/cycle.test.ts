@@ -128,6 +128,7 @@ describe("live crypto refresh", () => {
     expect(view!.coins[0].indicators.filter((i) => i.rank != null)).toHaveLength(9);
     expect(view!.coins[0].sources).toEqual(["Binance", "Coin Metrics"]);
     expect(view!.coins[2].indicators.map((i) => i.key).sort()).toEqual(["dayshigher", "mayer", "sthmvrv", "vwap"]);
+    expect(view!.coins[0].history!.length).toBe(365);
     // A second run updates rather than duplicating.
     await t.action(internal.cycle.refreshCrypto, {});
     expect((await as.query(api.signals.board, { market: "crypto", horizon: "all" }))!).toHaveLength(4);
@@ -143,6 +144,20 @@ describe("live crypto refresh", () => {
     const btc = (await as.query(api.cycle.crypto, {}))!.coins[0];
     expect(btc.sources).toEqual(["Coinbase", "Coin Metrics", "blockchain.com"]);
     expect(btc.indicators.find((i) => i.key === "mvrvz")!.rank).toBeDefined();
+  }, 60_000);
+
+  test("losing on-chain data holds the last full reading, then says it is missing", async () => {
+    fakeFeeds();
+    const t = convexTest(schema, modules);
+    const as = await boss(t);
+    await t.action(internal.cycle.refreshCrypto, {});
+    fakeFeeds({ chainUntil: 0 });
+    expect((await t.action(internal.cycle.refreshCrypto, {})).failed).toEqual(["BTCUSDT", "ETHUSDT", "AAVEUSDT"]); // Bitcoin's second source has only part of it
+    const get = async () => (await as.query(api.cycle.crypto, {}))!.coins[1];
+    expect((await get()).problem).toContain("on-chain data is missing");
+    await t.run(async (ctx) => { for (const c of await ctx.db.query("cycle").collect()) await ctx.db.patch(c._id, { asOf: today - 6 * DAY }); });
+    expect((await t.action(internal.cycle.refreshCrypto, {})).failed).toEqual([]);
+    expect((await get()).note).toContain("Some on-chain data is missing");
   }, 60_000);
 
   test("one coin failing keeps its last reading and leaves the others alone", async () => {
@@ -184,7 +199,13 @@ describe("US and NSE", () => {
     await send(t, "nse", "FMLY", walk(50, 7));
     await send(t, "us", "AAPL", walk(400, 8));
     await send(t, "us", "MSFT", walk(400, 9, today - 20 * DAY));
-    expect(await t.action(internal.cycle.refreshStocks, {})).toBe(5);
+    await send(t, "us", "GE", walk(900, 10));
+    expect(await t.action(internal.cycle.refreshStocks, {})).toBe(6);
+    // Enough history: the stock is backtested on its own prices, and its ticket says so.
+    const ev = (await as.query(api.cycle.evidence, { market: "us" }))!;
+    expect(ev).toMatchObject({ total: 3, withSignal: 2 });
+    expect(ev.tested.map((x) => x.symbol)).toEqual(["GE"]);
+    expect((await as.query(api.signals.board, { market: "us", horizon: "all" }))!.find((x) => x.symbol === "GE")!.analytics.reasons!.at(-1)).toContain("Backtest on this stock since");
     const nse = (await as.query(api.signals.board, { market: "nse", horizon: "all" }))!;
     expect(nse.map((s) => s.symbol).sort()).toEqual(["EABL", "FMLY", "SCOM"]);
     expect(nse.find((s) => s.symbol === "SCOM")!.action).not.toBe("WAIT");
@@ -192,6 +213,12 @@ describe("US and NSE", () => {
     const us = (await as.query(api.signals.board, { market: "us", horizon: "all" }))!;
     expect(us.find((s) => s.symbol === "MSFT")).toMatchObject({ action: "WAIT", side: "neutral" });
     expect(us.find((s) => s.symbol === "MSFT")!.analytics.reasons![0]).toContain("Prices stopped on");
+
+    // Nothing new has arrived, so nothing is recalculated.
+    expect(await t.action(internal.cycle.refreshStocks, {})).toBe(0);
+    expect((await as.query(api.signals.board, { market: "us", horizon: "all" }))!).toHaveLength(3);
+    const touch = () => t.run(async (ctx) => { for (const i of await ctx.db.query("instruments").collect()) await ctx.db.patch(i._id, { updatedAt: Date.now() + 1000 }); });
+    await touch();
 
     // Prices resume, stop, then resume: the same phase comes back, not a dead row.
     const before = us.find((s) => s.symbol === "AAPL")!;

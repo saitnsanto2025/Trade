@@ -94,22 +94,16 @@ describe("alerts", () => {
     expect(exit.body.startsWith("Exit at 103.00\n")).toBe(true);
   });
 
-  test("a stock's DCA cycle alerts only when its action changes; the first load is quiet", async () => {
+  test("DCA phases never alert as they flip; the Monday plan message covers them", async () => {
     const t = convexTest(schema, modules);
     const boss = await user(t, "ephraimlichuma.w@gmail.com");
-    const send = (id: string, action: string, side = "buy") =>
-      t.mutation(internal.ingest.signals, {
+    for (const [id, action] of [["p1", "BUY"], ["p2", "SELL"], ["p3", "BUY"]]) {
+      await t.mutation(internal.ingest.signals, {
         source: "cycle", snapshotMarkets: ["nse"],
-        items: [sig(id, { action, side, strategy: "DCA cycle", stop: undefined, target1: undefined, analytics: { phase: "DCA", plan: "Invest weekly" } })] as never,
+        items: [sig(id, { action, strategy: "DCA cycle", stop: undefined, target1: undefined, analytics: { phase: "DCA", plan: "Invest weekly" } })] as never,
       });
-    const count = async () => (await boss.as.query(api.notifications.inbox, {}))!.items.length;
-    await send("p1", "BUY");
-    expect(await count()).toBe(0);
-    await send("p2", "BUY"); // new phase, same action
-    expect(await count()).toBe(0);
-    await send("p3", "SELL", "sell");
-    expect(await count()).toBe(1);
-    expect((await boss.as.query(api.notifications.inbox, {}))!.items[0].body).toContain("DCA. Invest weekly.");
+    }
+    expect((await boss.as.query(api.notifications.inbox, {}))!.items).toHaveLength(0);
   });
 
   test("results and validation changes, and marking read", async () => {

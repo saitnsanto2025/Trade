@@ -1,5 +1,6 @@
 import { analyse, type Day, type Phase, type Series } from "./engine";
 import { PHASES } from "./assets";
+import { PLAN, simulate, steadyMix } from "./simulate";
 
 const DAY = 86_400_000;
 export const STRATEGY = "DCA cycle";
@@ -20,7 +21,43 @@ export type Snapshot = {
   price: number | null;
   asOf: number | null; // last closed day used, ms
   problem?: string; // why there is no phase
+  test?: StockTest;
+  cutSince?: number;
 };
+
+/** Costs assumed for each trade, one way. NSE brokerage and levies are high. */
+export const STOCK_COST = { us: 0.001, nse: 0.015 } as const;
+const TEST_MIN_BARS = 250; // about a year of signals
+
+/** The same rules run over this stock's own stored prices. */
+export type StockTest = {
+  from: number;
+  plan: number; // what each 1.00 saved became
+  weekly: number;
+  mix: number;
+  planDrop: number;
+  weeklyDrop: number;
+};
+
+export function testStock(market: "us" | "nse", s: Series, days: Day[]): StockTest | undefined {
+  const n = s.t.length;
+  // Start where live signals would have: once every indicator has its history.
+  const from = STOCK_MIN_BARS;
+  if (!days[from - 1]?.phase || n - from < TEST_MIN_BARS) return undefined;
+  const cost = STOCK_COST[market];
+  const plan = simulate(s.close, days, from, n - 1, PLAN, cost, 100, 5);
+  const weekly = simulate(s.close, days, from, n - 1, null, cost, 100, 5);
+  const mix = steadyMix(s.close, from, n - 1, plan.invested, cost, 100, 5);
+  return {
+    from: s.t[from], plan: plan.multiple, weekly: weekly.multiple, mix: mix.multiple,
+    planDrop: plan.maxDrawdown, weeklyDrop: weekly.maxDrawdown,
+  };
+}
+
+function testLine(t: StockTest) {
+  const since = new Date(t.from).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+  return `Backtest on this stock since ${since}: each 1.00 saved became ${t.plan.toFixed(2)} on this plan, ${t.weekly.toFixed(2)} buying every week`;
+}
 
 /** First day of the current unbroken phase. */
 export function phaseStart(t: number[], days: Day[]) {
@@ -28,6 +65,71 @@ export function phaseStart(t: number[], days: Day[]) {
   const p = days[i].phase;
   while (i > 0 && days[i - 1].phase === p) i--;
   return t[i];
+}
+
+/** When the latest cut began, if no buy phase has come since. Until then, nothing should still be held. */
+export function cutSince(t: number[], days: Day[]): number | undefined {
+  let at: number | undefined;
+  for (let i = days.length - 1; i >= 0; i--) {
+    const p = days[i].phase;
+    if (!p || PHASES[p].bias !== "out") break;
+    if (p === "CUT") at = t[i];
+    else if (at !== undefined) break;
+  }
+  return at;
+}
+
+const SETTLE_BARS = 5;
+
+/** Trading days between two closes, holidays not known. */
+function sessions(a: number, b: number) {
+  let n = 0;
+  for (let t = a + DAY; t <= b; t += DAY) {
+    const d = new Date(t).getUTCDay();
+    if (d !== 0 && d !== 6) n++;
+  }
+  return Math.max(1, n);
+}
+
+const CHECK_BARS = 60;
+/** Could one session move the price this much? The limit is about 10% a day. */
+const possible = (r: number, k = 1) => r >= 0.945 * 0.9 ** k && r <= 1.136 * 1.1 ** k;
+
+/**
+ * The NSE limits a share to about 10% a day, so a bigger move is either a
+ * bonus issue or split, or a bad price. The next five closes decide:
+ *  - nearer the old level: a bad price, so it is ignored
+ *  - nearer the new level: a split, so earlier prices are scaled
+ *  - not enough closes yet: `unsure` gives the day, and there is no signal
+ * After missed trading days a large move can be real. If it is recent, that is
+ * `unsure` too; once three months old it is taken as real.
+ * A 1-for-10 bonus (9%) is too small to tell from an ordinary bad day.
+ */
+export function adjustNse(s: Series): Series & { unsure?: number } {
+  const c = [...s.close];
+  const n = c.length;
+  const jumps: { i: number; r: number }[] = [];
+  let unsure: number | undefined;
+  for (let i = 1; i < n; i++) {
+    const old = c[i - 1];
+    const fresh = c[i];
+    const r = fresh / old;
+    if (possible(r)) continue;
+    const k = sessions(s.t[i - 1], s.t[i]);
+    if (k > 5) continue; // a long suspension: any price can follow
+    const nearerOld = (x: number) => Math.abs(Math.log(x / old)) < Math.abs(Math.log(x / fresh));
+    // Straight back by another impossible move: a bad price, no need to wait.
+    const bounced = i + 1 < n && !possible(c[i + 1] / fresh) && nearerOld(c[i + 1]);
+    const next = c.slice(i + 1, i + 1 + SETTLE_BARS).sort((a, b) => a - b);
+    if (bounced || (next.length === SETTLE_BARS && nearerOld(next[SETTLE_BARS >> 1]))) {
+      for (let j = i; j < n && !nearerOld(s.close[j]); j++) c[j] = old;
+    } else if (possible(r, k)) {
+      if (n - i <= CHECK_BARS) unsure = s.t[i];
+    } else if (next.length < SETTLE_BARS) unsure = s.t[i];
+    else jumps.push({ i, r });
+  }
+  for (const { i, r } of jumps) for (let j = 0; j < i; j++) c[j] *= r;
+  return { ...s, close: c, unsure };
 }
 
 /**
@@ -49,7 +151,8 @@ export function stockSnapshot(
   raw: Series,
   now: number,
 ): Snapshot {
-  const s = afterSplit(raw);
+  const checked: Series & { unsure?: number } = id.market === "nse" ? adjustNse(raw) : raw;
+  const s = afterSplit(checked);
   const n = s.t.length;
   const last = n ? s.t[n - 1] : null;
   const base = { ...id, phase: null, score: null, up: null, since: last ?? now, price: n ? s.close[n - 1] : null, asOf: last };
@@ -57,11 +160,15 @@ export function stockSnapshot(
   if (now - last > (STOCK_MAX_AGE_DAYS + 1) * DAY) {
     return { ...base, problem: `Prices stopped on ${new Date(last).toISOString().slice(0, 10)}. The nightly job isn't sending new ones, so no signal is given.` };
   }
+  if (checked.unsure) {
+    const day = new Date(checked.unsure).toISOString().slice(0, 10);
+    return { ...base, problem: `The price jumped on ${day} by more than the NSE allows in a day. It may be a bonus issue, a split or a wrong price, so there is no signal until that is clear. If you own it, check your share count with your broker.` };
+  }
   if (n < STOCK_MIN_BARS) return { ...base, problem: `Only ${n} days of ${n < raw.t.length ? "prices since a split-sized jump" : "prices so far"}; ${STOCK_MIN_BARS} are needed for a signal.` };
-  const { days } = analyse(s, { params: { minHistory: 60 }, tail: 400 });
+  const { days } = analyse(s, { params: { minHistory: 60 } });
   const d = days[n - 1];
   if (!d.phase) return { ...base, problem: "Not enough price history for a signal." };
-  return { ...base, phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days) };
+  return { ...base, phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), cutSince: cutSince(s.t, days), test: testStock(id.market, s, days) };
 }
 
 /** The signal row for the board. Seconds for times, as /ingest expects. */
@@ -70,8 +177,7 @@ export function toSignal(x: Snapshot, now: number, extra: string[] = []) {
   const ph = x.phase ? PHASES[x.phase] : null;
   const score = x.score ?? 50;
   const cheapness = Math.round(100 - score);
-  const untested = x.market !== "crypto";
-  return {
+    return {
     externalId: `cycle:${x.market}:${x.symbol}:${x.phase ?? "WAIT"}:${new Date(x.since).toISOString().slice(0, 10)}`,
     market: x.market,
     symbol: x.symbol,
@@ -98,9 +204,9 @@ export function toSignal(x: Snapshot, now: number, extra: string[] = []) {
         ? [
             ph.why,
             `Cycle score ${Math.round(score)} of 100 (0 is cheapest)`,
-            `Trend is ${x.up ? "positive" : "negative"}: price is ${x.up ? "above" : "below"} its 20-week average`,
+            `Trend is ${x.up ? "positive" : "negative"}: price is ${x.up ? "above" : "below"} its 100-day average`,
             ...extra,
-            ...(untested ? ["These rules were backtested on BTC, ETH, SOL and AAVE only, not on this stock"] : []),
+            ...(x.test ? [testLine(x.test)] : x.market === "crypto" ? [] : ["Too little price history to backtest this stock"]),
           ]
         : [x.problem ?? "No signal yet."],
       trend: x.up == null ? undefined : x.up ? "Positive" : "Negative",

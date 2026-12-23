@@ -180,6 +180,12 @@ export default defineSchema({
     sources: v.array(v.string()),
     startedAt: v.number(), // when live tracking began
     live: v.optional(v.object({ weeks: v.number(), plan: v.number(), plain: v.number() })),
+    cutSince: v.optional(v.number()), // the trend broke then, with no buy phase since: anything held should be sold
+    monday: v.optional(v.string()), // the action at the last Monday message
+    note: v.optional(v.string()), // something the reader should know about this reading
+    rules: v.optional(v.number()), // engine version that produced this row
+    test: v.optional(v.object({ from: v.number(), plan: v.number(), weekly: v.number(), mix: v.number(), planDrop: v.number(), weeklyDrop: v.number() })), // stocks: backtest on stored prices
+    history: v.optional(v.array(v.object({ t: v.number(), c: v.number(), p: v.string() }))), // coins: last year, by day
     updatedAt: v.number(),
   })
     .index("by_key", ["key"])
@@ -192,6 +198,33 @@ export default defineSchema({
     label: v.string(),
     at: v.number(),
   }).index("by_user_key", ["userId", "key"]),
+
+  // Each trader's own weekly DCA plans, and what they recorded each week.
+  dcaPlans: defineTable({
+    userId: v.id("users"),
+    key: v.string(),
+    market: v.union(v.literal("us"), v.literal("nse"), v.literal("crypto")),
+    symbol: v.string(),
+    name: v.string(),
+    currency: v.string(),
+    startWeek: v.number(), // Monday 00:00 UTC, ms
+    startCash: v.number(),
+    startUnits: v.number(),
+    startPrice: v.number(),
+    rates: v.array(v.object({ week: v.number(), weekly: v.number() })), // weekly saving, from each week on
+    prices: v.array(v.object({ week: v.number(), price: v.number() })), // price each Monday
+    anchor: v.object({ t: v.number(), price: v.number() }), // a close as it was then; if it is later restated, the share split
+    split: v.optional(v.number()), // new shares per old one, waiting for the owner to confirm
+  }).index("by_user_key", ["userId", "key"]),
+
+  dcaEntries: defineTable({
+    planId: v.id("dcaPlans"),
+    kind: v.union(v.literal("buy"), v.literal("sell"), v.literal("skip"), v.literal("fix"), v.literal("split")),
+    at: v.number(),
+    money: v.number(),
+    units: v.number(),
+    price: v.optional(v.number()),
+  }).index("by_plan_at", ["planId", "at"]),
 
   // What each user wants to be alerted about.
   alertPrefs: defineTable({
