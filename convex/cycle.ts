@@ -1,0 +1,266 @@
+import { v } from "convex/values";
+import { COINS, INDICATORS, MANUAL, SCALE, scaleScore } from "../lib/cycle/assets";
+import { analyse, type IndicatorKey, type Series } from "../lib/cycle/engine";
+import { PLAN, simulate } from "../lib/cycle/simulate";
+import { phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
+import { assemble, blockchainChart, DAY, onChain, prices, type Chain } from "../lib/cycle/sources";
+import { internal } from "./_generated/api";
+import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { approvedProfile, requireApproved } from "./lib/access";
+
+/*
+ * DCA cycle signals. Runs on the platform itself every hour:
+ *  - crypto: fetches prices and on-chain data directly, so it doesn't depend
+ *    on the nightly job
+ *  - US and NSE: reads the daily candles the nightly job sends
+ */
+
+const TRACK_WEEKS = 52;
+
+type Row = {
+  key: string; market: "us" | "nse" | "crypto"; symbol: string; name: string; currency: string;
+  phase?: string; score?: number; up?: boolean; since: number; price?: number; asOf?: number; problem?: string;
+  indicators: { key: string; value?: number; rank?: number }[]; sources: string[];
+  startedAt: number; live?: { weeks: number; plan: number; plain: number };
+};
+
+const rowArg = v.object({
+  key: v.string(),
+  market: v.union(v.literal("us"), v.literal("nse"), v.literal("crypto")),
+  symbol: v.string(),
+  name: v.string(),
+  currency: v.string(),
+  phase: v.optional(v.string()),
+  score: v.optional(v.number()),
+  up: v.optional(v.boolean()),
+  since: v.number(),
+  price: v.optional(v.number()),
+  asOf: v.optional(v.number()),
+  problem: v.optional(v.string()),
+  indicators: v.array(v.object({ key: v.string(), value: v.optional(v.number()), rank: v.optional(v.number()) })),
+  sources: v.array(v.string()),
+  startedAt: v.number(),
+  live: v.optional(v.object({ weeks: v.number(), plan: v.number(), plain: v.number() })),
+});
+
+function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
+  return {
+    key: `${x.market}:${x.symbol}`, market: x.market, symbol: x.symbol, name: x.name ?? x.symbol, currency: x.currency,
+    phase: x.phase ?? undefined, score: x.score ?? undefined, up: x.up ?? undefined, since: x.since,
+    price: x.price ?? undefined, asOf: x.asOf ?? undefined, problem: x.problem,
+    indicators: [], sources: [], startedAt, ...more,
+  };
+}
+
+export const started = internalQuery({
+  args: {},
+  handler: async (ctx) =>
+    (await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", "crypto")).collect()).map((r) => ({
+      key: r.key, startedAt: r.startedAt, ready: r.phase !== undefined,
+    })),
+});
+
+export const save = internalMutation({
+  args: { rows: v.array(rowArg) },
+  handler: async (ctx, { rows }) => {
+    for (const r of rows) {
+      const old = await ctx.db.query("cycle").withIndex("by_key", (q) => q.eq("key", r.key)).unique();
+      const doc = { ...r, startedAt: old?.phase ? old.startedAt : r.startedAt, updatedAt: Date.now() };
+      if (!old) await ctx.db.insert("cycle", doc);
+      // A failed fetch keeps the last good reading and says why it is old.
+      else if (r.problem && old.phase && r.market === "crypto") await ctx.db.patch(old._id, { problem: r.problem });
+      else await ctx.db.replace(old._id, doc);
+    }
+    if (rows.some((r) => r.market === "crypto")) {
+      // The cycle engine owns crypto: retire signals from the old 604-pair model.
+      const active = await ctx.db
+        .query("signals")
+        .withIndex("by_status_market", (q) => q.eq("status", "active").eq("market", "crypto"))
+        .collect();
+      for (const a of active) {
+        if (a.source === "stock-ai") await ctx.db.patch(a._id, { status: "closed", closedAt: Date.now(), updatedAt: Date.now() });
+      }
+    }
+  },
+});
+
+export const refreshCrypto = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ ok: string[]; failed: string[] }> => {
+    const now = Date.now();
+    const prior = new Map((await ctx.runQuery(internal.cycle.started, {})).filter((r) => r.ready).map((r) => [r.key, r.startedAt]));
+    let market: Map<number, number> | undefined;
+    const rows: Row[] = [];
+    const signals = [];
+    const ok: string[] = [], failed: string[] = [];
+
+    for (const coin of COINS) {
+      const id = { market: "crypto" as const, symbol: coin.symbol, name: coin.name, currency: "USDT" };
+      const key = `crypto:${coin.symbol}`;
+      try {
+        // The other coins are scored half on Bitcoin's cycle, as backtested.
+        if (coin.id !== "btc" && !market) throw new Error("Bitcoin's score is missing, and this coin's score needs it");
+        const { bars, source } = await prices(coin, now);
+        const sources = [source];
+        const chain: Chain = await onChain(coin.id).catch(() => new Map());
+        const lastChain = Math.max(0, ...[...chain].filter(([, r]) => r.mvrv != null).map(([t]) => t));
+        if (chain.size) sources.push("Coin Metrics");
+        let fill;
+        if (coin.id === "btc" && now - lastChain > 4 * DAY) {
+          fill = await Promise.all([blockchainChart("mvrv"), blockchainChart("market-cap")])
+            .then(([mvrv, mcap]) => ({ mvrv, mcap }))
+            .catch(() => undefined);
+          if (fill) sources.push("blockchain.com");
+        }
+        const s: Series = assemble(coin, bars, chain, now, fill);
+        const n = s.t.length;
+        if (!n || now - s.t[n - 1] > 3 * DAY) throw new Error("Prices are out of date");
+        const startedAt = Math.min(prior.get(key) ?? Infinity, s.t[n - 1]);
+        const tail = Math.max(400, Math.ceil((now - startedAt) / DAY) + 30);
+        const { days, raw } = analyse(s, { bitcoin: coin.id === "btc", market, tail });
+        if (coin.id === "btc") market = new Map(s.t.flatMap((t, i) => (days[i].score == null ? [] : [[t, days[i].score!] as [number, number]])));
+        const d = days[n - 1];
+        if (!d.phase) throw new Error("Not enough history for a signal");
+        const snap: Snapshot = { ...id, phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), price: s.close[n - 1], asOf: s.t[n - 1] };
+        const from = s.t.findIndex((t) => t >= startedAt);
+        const plan = simulate(s.close, days, from, n - 1, PLAN);
+        const plain = simulate(s.close, days, from, n - 1, null);
+        const indicators = (Object.keys(INDICATORS) as IndicatorKey[]).flatMap((k) => {
+          const x = raw[k];
+          if (!x) return [];
+          return [{ key: k, value: x[n - 1] ?? undefined, rank: d.ranks[k] ?? undefined }];
+        });
+        const used = indicators.filter((x) => x.rank != null).length;
+        rows.push(toRow(snap, startedAt, {
+          indicators, sources,
+          live: { weeks: Math.floor((s.t[n - 1] - startedAt) / (7 * DAY)), plan: plan.multiple, plain: plain.multiple },
+        }));
+        signals.push(toSignal(snap, now, [`${used} indicators from your valuation sheet used`])!);
+        const send = bars.slice(prior.has(key) ? -10 : -900);
+        for (let i = 0; i < send.length; i += 300) {
+          await ctx.runMutation(internal.ingest.candles, {
+            instrument: { market: "crypto", symbol: coin.symbol, name: coin.name, currency: "USDT" },
+            interval: "1d",
+            candles: send.slice(i, i + 300).map((b) => ({ t: b.t / 1000, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })),
+          });
+        }
+        ok.push(coin.symbol);
+      } catch (e) {
+        const problem = `Couldn't refresh: ${e instanceof Error ? e.message : String(e)}`;
+        rows.push(toRow({ ...id, phase: null, score: null, up: null, since: now, price: null, asOf: null, problem }, now));
+        failed.push(coin.symbol);
+      }
+    }
+    await ctx.runMutation(internal.cycle.save, { rows });
+    if (signals.length) {
+      await ctx.runMutation(internal.ingest.signals, {
+        source: "cycle",
+        items: signals,
+        // Only a complete run may retire signals missing from it.
+        ...(failed.length ? { replaceFor: ok } : { snapshotMarkets: ["crypto" as const] }),
+      });
+    }
+    const live = rows.filter((r) => r.live);
+    if (live.length) {
+      const start = Math.min(...live.map((r) => r.startedAt));
+      const weeks = Math.min(...live.map((r) => r.live!.weeks));
+      await ctx.runMutation(internal.ingest.readiness, {
+        items: [{
+          market: "crypto",
+          stage: "Backtested, now tracked live",
+          percent: Math.min(99, (weeks / TRACK_WEEKS) * 100),
+          decision: "continue",
+          etaDate: Math.floor((start + TRACK_WEEKS * 7 * DAY) / 1000),
+          criteria: `DCA cycle plan for BTC, ETH, SOL and AAVE. The rules are fixed. They are followed on paper for ${TRACK_WEEKS} weeks and compared with buying the same amount every week. Passing is your decision; the platform never marks this as validated by itself.`,
+          tracks: live.map((r) => ({
+            name: r.name, current: r.live!.weeks, required: TRACK_WEEKS, unit: "weeks",
+            note: `Each 1.00 saved is now worth ${r.live!.plan.toFixed(2)} on the plan, ${r.live!.plain.toFixed(2)} buying every week.`,
+          })),
+          notes: [],
+        }],
+      });
+    }
+    if (failed.length) console.error("Cycle refresh failed for", rows.filter((r) => r.problem).map((r) => `${r.symbol}: ${r.problem}`));
+    return { ok, failed };
+  },
+});
+
+export const stockList = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const out = [];
+    for (const m of ["us", "nse"] as const) {
+      const rows = await ctx.db.query("instruments").withIndex("by_market", (q) => q.eq("market", m)).collect();
+      out.push(...rows.map((i) => ({ key: i.key, market: m, symbol: i.symbol, name: i.name, currency: i.currency })));
+    }
+    return out;
+  },
+});
+
+export const dailySeries = internalQuery({
+  args: { key: v.string() },
+  handler: async (ctx, { key }) => {
+    const rows = await ctx.db
+      .query("candles")
+      .withIndex("by_inst_interval_t", (q) => q.eq("instrumentKey", key).eq("interval", "1d"))
+      .order("desc")
+      .take(1700);
+    rows.reverse();
+    return { t: rows.map((r) => r.t), close: rows.map((r) => r.c), volume: rows.map((r) => (r.v ? r.v * r.c : null)) };
+  },
+});
+
+export const refreshStocks = internalAction({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const now = Date.now();
+    const snaps: Snapshot[] = [];
+    for (const i of await ctx.runQuery(internal.cycle.stockList, {})) {
+      const s: Series = await ctx.runQuery(internal.cycle.dailySeries, { key: i.key });
+      snaps.push(stockSnapshot({ market: i.market, symbol: i.symbol, name: i.name, currency: i.currency }, s, now));
+    }
+    if (!snaps.length) return 0;
+    await ctx.runMutation(internal.cycle.save, { rows: snaps.map((x) => toRow(x, now)) });
+    await ctx.runMutation(internal.ingest.signals, {
+      source: "cycle",
+      items: snaps.flatMap((x) => toSignal(x, now) ?? []),
+      snapshotMarkets: ["us", "nse"],
+    });
+    return snaps.length;
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Read side and hand-recorded readings
+// ---------------------------------------------------------------------------
+
+export const crypto = query({
+  args: {},
+  handler: async (ctx) => {
+    const p = await approvedProfile(ctx);
+    if (!p) return null;
+    const rows = await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", "crypto")).collect();
+    const readings = await ctx.db.query("cycleReadings").withIndex("by_user_key", (q) => q.eq("userId", p.userId)).collect();
+    return {
+      coins: COINS.flatMap((c) => rows.find((r) => r.symbol === c.symbol) ?? []),
+      readings: readings.map((r) => ({ key: r.key, label: r.label, at: r.at })),
+    };
+  },
+});
+
+export const saveReading = mutation({
+  args: { key: v.string(), label: v.string() },
+  handler: async (ctx, { key, label }) => {
+    const p = await requireApproved(ctx);
+    if (!MANUAL.some((m) => m.key === key)) throw new Error("Unknown indicator.");
+    if (label && scaleScore(label) == null) throw new Error(`Pick one of: ${SCALE.join(", ")}.`);
+    const old = await ctx.db
+      .query("cycleReadings")
+      .withIndex("by_user_key", (q) => q.eq("userId", p.userId).eq("key", key))
+      .unique();
+    if (!label) {
+      if (old) await ctx.db.delete(old._id);
+    } else if (old) await ctx.db.patch(old._id, { label, at: Date.now() });
+    else await ctx.db.insert("cycleReadings", { userId: p.userId, key, label, at: Date.now() });
+  },
+});

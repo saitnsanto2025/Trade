@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { MARKET_LABEL, confidenceGrade, fmtDate, fmtMoney, fmtNum, fmtPct, fmtPrice, relTime } from "@/lib/format";
 import { sizePosition, type TraderSettings } from "@/lib/sizing";
+import { STRATEGY } from "@/lib/cycle/signal";
 import type { Signal } from "./types";
 
 export function sideStyle(side: Signal["side"]) {
@@ -131,6 +132,7 @@ export function TicketPanel({
   const grade = confidenceGrade(s.confidence);
   const reasons = s.analytics.reasons ?? [];
   const a = s.analytics;
+  const dca = s.strategy === STRATEGY;
 
   return (
     <aside className="rounded-lg border border-line bg-panel" aria-label={`Trade ticket for ${s.symbol}`}>
@@ -154,7 +156,7 @@ export function TicketPanel({
 
       <div className="border-b border-line px-4 py-4">
         <div className="flex items-baseline justify-between">
-          <span className="text-sm text-muted">Model confidence</span>
+          <span className="text-sm text-muted">{dca ? "Value score" : "Model confidence"}</span>
           <span className="num">
             <span className="expanded text-2xl font-semibold">{fmtNum(s.confidence, 0)}</span>
             <span className="text-muted"> / 100, {grade.toLowerCase()}</span>
@@ -166,7 +168,7 @@ export function TicketPanel({
         {s.confidenceNote && <p className="mt-2 text-xs text-faint">{s.confidenceNote}</p>}
       </div>
 
-      <div className="grid grid-cols-[1fr_1fr] gap-4 border-b border-line px-4 py-4">
+      <div className={dca ? "hidden" : "grid grid-cols-[1fr_1fr] gap-4 border-b border-line px-4 py-4"}>
         <Ladder s={s} />
         <div className="text-sm">
           <Row label="Entry" value={fmtPrice(s.entry)} />
@@ -181,20 +183,26 @@ export function TicketPanel({
       <div className="border-b border-line px-4 py-4">
         <h3 className="text-sm font-semibold">When to trade</h3>
         <div className="mt-1 text-sm">
-          <Row label="Signal issued" value={fmtDate(s.validFrom, true)} sub={relTime(s.validFrom, now)} />
+          <Row label={dca ? "Phase began" : "Signal issued"} value={fmtDate(s.validFrom, true)} sub={relTime(s.validFrom, now)} />
           <Row label="Hold for" value={s.holdLabel} />
-          <Row label="Exit by" value={fmtDate(s.validUntil, s.market === "deriv")} sub={relTime(s.validUntil, now)} />
+          {dca ? (
+            <Row label="Price at last close" value={fmtPrice(s.entry)} />
+          ) : (
+            <Row label="Exit by" value={fmtDate(s.validUntil, s.market === "deriv")} sub={relTime(s.validUntil, now)} />
+          )}
         </div>
       </div>
 
       <div className="border-b border-line px-4 py-4">
         <div className="flex items-baseline justify-between">
-          <h3 className="text-sm font-semibold">Your position</h3>
-          <button onClick={onOpenSettings} className="text-xs text-muted underline decoration-line-strong underline-offset-4 hover:text-text">
+          <h3 className="text-sm font-semibold">{dca ? "What to do each week" : "Your position"}</h3>
+          <button onClick={onOpenSettings} className={dca ? "hidden" : "text-xs text-muted underline decoration-line-strong underline-offset-4 hover:text-text"}>
             Change capital
           </button>
         </div>
-        {size.ok ? (
+        {dca ? (
+          <p className={`mt-2 text-base font-semibold ${st.text}`}>{a.plan ? `${a.plan}.` : "Nothing until there is a signal."}</p>
+        ) : size.ok ? (
           <div className="mt-2">
             <div className="text-sm text-muted">Amount to enter with</div>
             <div className={`num expanded text-3xl font-semibold ${st.text}`}>{fmtMoney(size.stake ?? size.notional, size.currency)}</div>
@@ -241,8 +249,9 @@ export function TicketPanel({
         </div>
         {!s.validated && (
           <p className="mt-4 rounded-md border border-brass/30 bg-brass-soft px-3 py-2 text-xs leading-relaxed">
-            Paper trade. {MARKET_LABEL[s.market]} has not yet passed validation on unseen data, so treat this as practice
-            until its progress bar reaches 100% and it shows as validated.
+            {dca
+              ? "Paper trade. This plan is still being followed on paper, so treat it as practice."
+              : `Paper trade. ${MARKET_LABEL[s.market]} has not yet passed validation on unseen data, so treat this as practice until its progress bar reaches 100% and it shows as validated.`}
           </p>
         )}
       </div>

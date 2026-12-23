@@ -3,6 +3,8 @@ import { query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { approvedProfile } from "./lib/access";
 import { MARKETS } from "./markets";
+import { tracked } from "../lib/cycle/assets";
+import { STRATEGY } from "../lib/cycle/signal";
 
 function shape(s: Doc<"signals">, inst: Doc<"instruments"> | null, ready: Doc<"readiness"> | null) {
   return {
@@ -55,7 +57,7 @@ export const board = query({
         .withIndex("by_status_market", (q) => q.eq("status", "active").eq("market", m))
         .collect();
       for (const s of rows) {
-        if (s.validUntil <= now) continue;
+        if (s.validUntil <= now || !tracked(s.market, s.symbol)) continue;
         if (horizon !== "all" && s.horizon !== horizon) continue;
         const inst = await ctx.db
           .query("instruments")
@@ -64,7 +66,9 @@ export const board = query({
         out.push(shape(s, inst, readiness.find((r) => r.market === m) ?? null));
       }
     }
-    const weight = (s: SignalView) => (s.action === "BUY" || s.action === "SELL" ? 0 : 1);
+    // DCA cycle signals lead, then anything that asks for a trade.
+    const weight = (s: SignalView) =>
+      (s.strategy === STRATEGY ? 0 : 2) + (s.action === "BUY" || s.action === "SELL" ? 0 : s.action === "WAIT" ? 6 : 1);
     out.sort((a, b) => weight(a) - weight(b) || b.confidence - a.confidence || b.createdAt - a.createdAt);
     return out.slice(0, 300);
   },

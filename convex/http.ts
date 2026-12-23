@@ -57,7 +57,11 @@ http.route({
         case "outcomes":
           return json({ ok: true, result: await ctx.runMutation(internal.ingest.outcomes, args as never) });
         case "readiness":
-          return json({ ok: true, result: await ctx.runMutation(internal.ingest.readiness, args as never) });
+          {
+          // Crypto progress is reported by the DCA cycle engine, not the bots.
+          const items = Array.isArray(args.items) ? args.items.filter((i) => i?.market !== "crypto") : args.items;
+          return json({ ok: true, result: await ctx.runMutation(internal.ingest.readiness, { items } as never) });
+        }
         default:
           return json({ error: `Unknown kind "${String(kind)}".` }, 400);
       }

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { tracked } from "../lib/cycle/assets";
 import { internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
@@ -58,8 +59,9 @@ async function upsertInstrument(
 export const instruments = internalMutation({
   args: { items: v.array(instrumentArg) },
   handler: async (ctx, { items }) => {
-    for (const i of items) await upsertInstrument(ctx, i);
-    return items.length;
+    const wanted = items.filter((i) => tracked(i.market, i.symbol));
+    for (const i of wanted) await upsertInstrument(ctx, i);
+    return wanted.length;
   },
 });
 
@@ -125,6 +127,7 @@ export const candles = internalMutation({
   },
   handler: async (ctx, args) => {
     if (args.candles.length > 1000) throw new Error("Send at most 1000 candles per request.");
+    if (!tracked(args.instrument.market, args.instrument.symbol)) return 0;
     const inst = await upsertInstrument(ctx, args.instrument);
     const sorted = [...args.candles].sort((a, b) => a.t - b.t);
     for (const raw of sorted) {
@@ -183,14 +186,18 @@ const signalArg = v.object({
 
 export const signals = internalMutation({
   args: {
-    source: v.union(v.literal("mt5"), v.literal("stock-ai")),
+    source: v.union(v.literal("mt5"), v.literal("stock-ai"), v.literal("cycle")),
     items: v.array(signalArg),
     // When set, active signals from this source in these markets that are
     // missing from the batch are closed: the nightly plan is a full snapshot.
     snapshotMarkets: v.optional(v.array(market)),
+    // A partial crypto run: only these symbols' older signals are closed.
+    replaceFor: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { source, items, snapshotMarkets }) => {
-    if (items.length > 500) throw new Error("Send at most 500 signals per request.");
+  handler: async (ctx, { source, items: sent, snapshotMarkets, replaceFor }) => {
+    if (sent.length > 500) throw new Error("Send at most 500 signals per request.");
+    // Crypto signals come only from the DCA cycle engine, for its four coins.
+    const items = sent.filter((s) => s.market !== "crypto" || (source === "cycle" && tracked(s.market, s.symbol)));
     const now = Date.now();
     const seen = new Set<string>();
     const created: Doc<"signals">[] = [];
@@ -229,21 +236,36 @@ export const signals = internalMutation({
         .withIndex("by_externalId", (q) => q.eq("externalId", s.externalId))
         .unique();
       if (existing) {
-        // Never reopen a signal that already has an outcome.
-        await ctx.db.patch(existing._id, existing.status === "active" ? doc : { updatedAt: now });
+        // Never reopen a signal that already has an outcome. A cycle phase that
+        // was only hidden by a gap in the data does come back.
+        const resume = source === "cycle" && existing.outcomeR === undefined && existing.status !== "active";
+        await ctx.db.patch(
+          existing._id,
+          existing.status === "active" ? doc : resume ? { ...doc, status: "active" as const, closedAt: undefined } : { updatedAt: now },
+        );
       } else {
+        // A cycle phase is news only when it changes what to do.
+        const before = source === "cycle"
+          ? await ctx.db
+              .query("signals")
+              .withIndex("by_instrument", (q) => q.eq("instrumentKey", inst.key))
+              .order("desc")
+              .filter((q) => q.and(q.eq(q.field("source"), "cycle"), q.neq(q.field("action"), "WAIT")))
+              .first()
+          : null;
+        const news = source !== "cycle" || (s.market === "crypto" ? before?.action !== s.action : !!before && before.action !== s.action);
         const id = await ctx.db.insert("signals", { ...doc, externalId: s.externalId, status: "active", createdAt: now });
-        created.push((await ctx.db.get(id))!);
+        if (news) created.push((await ctx.db.get(id))!);
       }
     }
     let closed = 0;
-    for (const m of snapshotMarkets ?? []) {
+    for (const m of snapshotMarkets ?? (replaceFor ? (["crypto"] as const) : [])) {
       const active = await ctx.db
         .query("signals")
         .withIndex("by_status_market", (q) => q.eq("status", "active").eq("market", m))
         .collect();
       for (const a of active) {
-        if (a.source === source && !seen.has(a.externalId)) {
+        if (a.source === source && !seen.has(a.externalId) && (!replaceFor || replaceFor.includes(a.symbol))) {
           await ctx.db.patch(a._id, { status: "closed", closedAt: now, updatedAt: now });
           closed++;
         }

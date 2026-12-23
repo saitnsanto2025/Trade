@@ -35,13 +35,15 @@ test("both bots' payloads are accepted and show up on the desk", async () => {
   const overview = await as.query(api.markets.overview, {});
   const byMarket = Object.fromEntries(overview!.map((m) => [m.market, m]));
   expect(byMarket.deriv.readiness.decision).toBe("continue");
-  expect(byMarket.crypto.readiness.tracks).toHaveLength(4);
+  // Crypto comes from the DCA cycle engine; the nightly job's version is ignored.
+  expect(byMarket.crypto.readiness.decision).toBe("not_started");
+  expect(byMarket.crypto.liveSignals).toBe(0);
   expect(byMarket.us.readiness.percent).toBe(50);
   expect(byMarket.nse.readiness.etaDate).toBeGreaterThan(0);
 
   const instruments = await as.query(api.candles.instruments, { market: "all" });
   expect(instruments!.map((i) => i.key)).toEqual(
-    expect.arrayContaining(["deriv:R_75", "crypto:SOLUSDT", "us:NVDA", "nse:IMH"]),
+    expect.arrayContaining(["deriv:R_75", "us:NVDA", "nse:IMH"]),
   );
   const perf = await as.query(api.markets.performance, { market: "all", days: 100000 });
   expect(perf!.trades).toBeGreaterThanOrEqual(1);

@@ -1,0 +1,138 @@
+{
+ "generated": "2026-12-23",
+ "costPerTrade": 0.002,
+ "test": {
+  "btc": {
+   "from": "2022-01-01",
+   "to": "2026-12-19",
+   "plan": 1.083,
+   "planDrop": 0.331,
+   "dca": 1.097,
+   "dcaDrop": 0.669,
+   "mix": 1.078,
+   "mixDrop": 0.334,
+   "invested": 0.409,
+   "short": 0.851
+  },
+  "eth": {
+   "from": "2022-01-01",
+   "to": "2026-12-19",
+   "plan": 0.952,
+   "planDrop": 0.407,
+   "dca": 0.724,
+   "dcaDrop": 0.74,
+   "mix": 1.004,
+   "mixDrop": 0.297,
+   "invested": 0.301,
+   "short": 0.885
+  },
+  "sol": {
+   "from": "2022-01-01",
+   "to": "2026-12-19",
+   "plan": 1.889,
+   "planDrop": 0.606,
+   "dca": 1.152,
+   "dcaDrop": 0.946,
+   "mix": 1.195,
+   "mixDrop": 0.525,
+   "invested": 0.325,
+   "short": 0.18
+  },
+  "aave": {
+   "from": "2022-01-01",
+   "to": "2026-12-19",
+   "plan": 1.25,
+   "planDrop": 0.481,
+   "dca": 0.911,
+   "dcaDrop": 0.841,
+   "mix": 1.174,
+   "mixDrop": 0.406,
+   "invested": 0.318,
+   "short": 0.341
+  }
+ },
+ "training": {
+  "btc1": {
+   "from": "2013-01-01",
+   "to": "2017-12-31",
+   "plan": 10.016,
+   "planDrop": 0.694,
+   "dca": 66.906,
+   "dcaDrop": 0.845,
+   "mix": 11.026,
+   "mixDrop": 0.603,
+   "invested": 0.543,
+   "short": 0.001
+  },
+  "btc2": {
+   "from": "2018-01-01",
+   "to": "2021-12-31",
+   "plan": 6.007,
+   "planDrop": 0.313,
+   "dca": 4.934,
+   "dcaDrop": 0.812,
+   "mix": 2.165,
+   "mixDrop": 0.458,
+   "invested": 0.424,
+   "short": 0.285
+  },
+  "eth": {
+   "from": "2017-01-01",
+   "to": "2021-12-31",
+   "plan": 14.824,
+   "planDrop": 0.476,
+   "dca": 26.903,
+   "dcaDrop": 0.94,
+   "mix": 5.246,
+   "mixDrop": 0.661,
+   "invested": 0.443,
+   "short": 0.003
+  }
+ },
+ "starts": {
+  "btc": {
+   "starts": 36,
+   "higherReturn": 22,
+   "smallerDrop": 36
+  },
+  "eth": {
+   "starts": 36,
+   "higherReturn": 36,
+   "smallerDrop": 36
+  },
+  "sol": {
+   "starts": 36,
+   "higherReturn": 36,
+   "smallerDrop": 36
+  },
+  "aave": {
+   "starts": 36,
+   "higherReturn": 36,
+   "smallerDrop": 36
+  }
+ },
+ "priceOnly": {
+  "btc": {
+   "plan": 1.082,
+   "planDrop": 0.322
+  },
+  "eth": {
+   "plan": 0.971,
+   "planDrop": 0.427
+  },
+  "sol": {
+   "plan": 1.955,
+   "planDrop": 0.587
+  },
+  "aave": {
+   "plan": 1.005,
+   "planDrop": 0.491
+  }
+ },
+ "doubleCost": {
+  "btc": 1.066,
+  "eth": 0.944,
+  "sol": 1.863,
+  "aave": 1.23
+ }
+}

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { approvedProfile } from "./lib/access";
 import { MARKETS } from "./markets";
+import { tracked } from "../lib/cycle/assets";
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -87,7 +88,7 @@ export const instruments = query({
         .withIndex("by_market", (q) => q.eq("market", m))
         .collect();
       out.push(
-        ...rows.map((i) => ({
+        ...rows.filter((i) => tracked(i.market, i.symbol)).map((i) => ({
           key: i.key,
           market: i.market,
           symbol: i.symbol,
