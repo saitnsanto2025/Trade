@@ -1,5 +1,6 @@
 import { analyse, type Day, type Phase, type Series } from "./engine";
 import { PHASES } from "./assets";
+import { PLAN, simulate, steadyMix } from "./simulate";
 
 const DAY = 86_400_000;
 export const STRATEGY = "DCA cycle";
@@ -20,7 +21,42 @@ export type Snapshot = {
   price: number | null;
   asOf: number | null; // last closed day used, ms
   problem?: string; // why there is no phase
+  test?: StockTest;
 };
+
+/** Costs assumed for each trade, one way. NSE brokerage and levies are high. */
+export const STOCK_COST = { us: 0.001, nse: 0.015 } as const;
+const TEST_MIN_BARS = 250; // about a year of signals
+
+/** The same rules run over this stock's own stored prices. */
+export type StockTest = {
+  from: number;
+  plan: number; // what each 1.00 saved became
+  weekly: number;
+  mix: number;
+  planDrop: number;
+  weeklyDrop: number;
+};
+
+export function testStock(market: "us" | "nse", s: Series, days: Day[]): StockTest | undefined {
+  const n = s.t.length;
+  // Start where live signals would have: once every indicator has its history.
+  const from = STOCK_MIN_BARS;
+  if (!days[from - 1]?.phase || n - from < TEST_MIN_BARS) return undefined;
+  const cost = STOCK_COST[market];
+  const plan = simulate(s.close, days, from, n - 1, PLAN, cost, 100, 5);
+  const weekly = simulate(s.close, days, from, n - 1, null, cost, 100, 5);
+  const mix = steadyMix(s.close, from, n - 1, plan.invested, cost, 100, 5);
+  return {
+    from: s.t[from], plan: plan.multiple, weekly: weekly.multiple, mix: mix.multiple,
+    planDrop: plan.maxDrawdown, weeklyDrop: weekly.maxDrawdown,
+  };
+}
+
+function testLine(t: StockTest) {
+  const since = new Date(t.from).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+  return `Backtest on this stock since ${since}: each 1.00 saved became ${t.plan.toFixed(2)} on this plan, ${t.weekly.toFixed(2)} buying every week`;
+}
 
 /** First day of the current unbroken phase. */
 export function phaseStart(t: number[], days: Day[]) {
@@ -58,10 +94,10 @@ export function stockSnapshot(
     return { ...base, problem: `Prices stopped on ${new Date(last).toISOString().slice(0, 10)}. The nightly job isn't sending new ones, so no signal is given.` };
   }
   if (n < STOCK_MIN_BARS) return { ...base, problem: `Only ${n} days of ${n < raw.t.length ? "prices since a split-sized jump" : "prices so far"}; ${STOCK_MIN_BARS} are needed for a signal.` };
-  const { days } = analyse(s, { params: { minHistory: 60 }, tail: 400 });
+  const { days } = analyse(s, { params: { minHistory: 60 } });
   const d = days[n - 1];
   if (!d.phase) return { ...base, problem: "Not enough price history for a signal." };
-  return { ...base, phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days) };
+  return { ...base, phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), test: testStock(id.market, s, days) };
 }
 
 /** The signal row for the board. Seconds for times, as /ingest expects. */
@@ -70,8 +106,7 @@ export function toSignal(x: Snapshot, now: number, extra: string[] = []) {
   const ph = x.phase ? PHASES[x.phase] : null;
   const score = x.score ?? 50;
   const cheapness = Math.round(100 - score);
-  const untested = x.market !== "crypto";
-  return {
+    return {
     externalId: `cycle:${x.market}:${x.symbol}:${x.phase ?? "WAIT"}:${new Date(x.since).toISOString().slice(0, 10)}`,
     market: x.market,
     symbol: x.symbol,
@@ -98,9 +133,9 @@ export function toSignal(x: Snapshot, now: number, extra: string[] = []) {
         ? [
             ph.why,
             `Cycle score ${Math.round(score)} of 100 (0 is cheapest)`,
-            `Trend is ${x.up ? "positive" : "negative"}: price is ${x.up ? "above" : "below"} its 20-week average`,
+            `Trend is ${x.up ? "positive" : "negative"}: price is ${x.up ? "above" : "below"} its 100-day average`,
             ...extra,
-            ...(untested ? ["These rules were backtested on BTC, ETH, SOL and AAVE only, not on this stock"] : []),
+            ...(x.test ? [testLine(x.test)] : x.market === "crypto" ? [] : ["Too little price history to backtest this stock"]),
           ]
         : [x.problem ?? "No signal yet."],
       trend: x.up == null ? undefined : x.up ? "Positive" : "Negative",

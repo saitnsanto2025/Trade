@@ -15,8 +15,8 @@ export type Plan = {
 };
 
 export const PLAN: Plan = {
-  invest: { SDCA_BUY: 1, LUMP_SUM: 1, DCA: 1, DCA_MANAGE: 0.5, DCA_SMALLCAPS: 0, SDCA_SELL: 0, CUT: 0, AVOID: 0 },
-  reserve: { SDCA_BUY: 0.1, LUMP_SUM: 0.5, DCA: 0.1, DCA_MANAGE: 0, DCA_SMALLCAPS: 0, SDCA_SELL: 0, CUT: 0, AVOID: 0 },
+  invest: { SDCA_BUY: 1, LUMP_SUM: 1, DCA: 1, DCA_MANAGE: 1, DCA_SMALLCAPS: 1, SDCA_SELL: 0, CUT: 0, AVOID: 0 },
+  reserve: { SDCA_BUY: 0.1, LUMP_SUM: 0.5, DCA: 0.1, DCA_MANAGE: 0.1, DCA_SMALLCAPS: 0.1, SDCA_SELL: 0, CUT: 0, AVOID: 0 },
   sell: { SDCA_BUY: 0, LUMP_SUM: 0, DCA: 0, DCA_MANAGE: 0, DCA_SMALLCAPS: 0, SDCA_SELL: 0.05, CUT: 1, AVOID: 0 },
 };
 
@@ -38,6 +38,7 @@ export function simulate(
   plan: Plan | null, // null = plain DCA: buy every week, never sell
   cost = 0.002,
   weekly = 100,
+  week = 7, // bars in a week: 7 for crypto, 5 for stocks
 ): Result {
   let cash = 0, coins = 0, saved = 0, trades = 0, invested = 0;
   let index = 1, peak = 1, dd = 0, prev = 0;
@@ -51,7 +52,7 @@ export function simulate(
       peak = Math.max(peak, index);
       dd = Math.max(dd, 1 - index / peak);
     }
-    if ((i - from) % 7 === 0) {
+    if ((i - from) % week === 0) {
       cash += weekly;
       saved += weekly;
       const phase = i > 0 ? days[i - 1].phase : null; // yesterday's signal, today's fill
@@ -72,4 +73,30 @@ export function simulate(
     saved, value: prev, multiple: prev / saved, maxDrawdown: dd,
     invested: invested / (to - from + 1), trades, worthPerDay: worth,
   };
+}
+
+/**
+ * The fair yardstick: saves the same amounts and always keeps this fixed share
+ * invested, with no timing. Beating it is what shows the timing adds something.
+ */
+export function steadyMix(close: number[], from: number, to: number, share: number, cost = 0.002, weekly = 100, week = 7) {
+  let cash = 0, coins = 0, saved = 0, index = 1, peak = 1, dd = 0, prev = 0;
+  for (let i = from; i <= to; i++) {
+    const px = close[i];
+    const before = cash + coins * px;
+    if (prev > 0) {
+      index *= before / prev;
+      peak = Math.max(peak, index);
+      dd = Math.max(dd, 1 - index / peak);
+    }
+    if ((i - from) % week === 0) {
+      cash += weekly;
+      saved += weekly;
+      const move = share * (cash + coins * px) - coins * px;
+      cash -= move + Math.abs(move) * cost;
+      coins += move / px;
+    }
+    prev = cash + coins * px;
+  }
+  return { multiple: prev / saved, maxDrawdown: dd };
 }

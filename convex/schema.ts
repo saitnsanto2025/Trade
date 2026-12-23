@@ -180,6 +180,9 @@ export default defineSchema({
     sources: v.array(v.string()),
     startedAt: v.number(), // when live tracking began
     live: v.optional(v.object({ weeks: v.number(), plan: v.number(), plain: v.number() })),
+    rules: v.optional(v.number()), // engine version that produced this row
+    test: v.optional(v.object({ from: v.number(), plan: v.number(), weekly: v.number(), mix: v.number(), planDrop: v.number(), weeklyDrop: v.number() })), // stocks: backtest on stored prices
+    history: v.optional(v.array(v.object({ t: v.number(), c: v.number(), p: v.string() }))), // coins: last year, by day
     updatedAt: v.number(),
   })
     .index("by_key", ["key"])
@@ -192,6 +195,31 @@ export default defineSchema({
     label: v.string(),
     at: v.number(),
   }).index("by_user_key", ["userId", "key"]),
+
+  // Each trader's own weekly DCA plans, and what they recorded each week.
+  dcaPlans: defineTable({
+    userId: v.id("users"),
+    key: v.string(),
+    market: v.union(v.literal("us"), v.literal("nse"), v.literal("crypto")),
+    symbol: v.string(),
+    name: v.string(),
+    currency: v.string(),
+    weekly: v.number(),
+    startCash: v.number(),
+    startUnits: v.number(),
+    startPrice: v.number(),
+    createdAt: v.number(),
+  }).index("by_user_key", ["userId", "key"]),
+
+  dcaEntries: defineTable({
+    planId: v.id("dcaPlans"),
+    week: v.number(), // Monday 00:00 UTC, ms
+    saved: v.number(),
+    bought: v.number(),
+    sold: v.number(),
+    price: v.number(),
+    fee: v.number(),
+  }).index("by_plan_week", ["planId", "week"]),
 
   // What each user wants to be alerted about.
   alertPrefs: defineTable({

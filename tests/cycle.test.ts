@@ -128,6 +128,7 @@ describe("live crypto refresh", () => {
     expect(view!.coins[0].indicators.filter((i) => i.rank != null)).toHaveLength(9);
     expect(view!.coins[0].sources).toEqual(["Binance", "Coin Metrics"]);
     expect(view!.coins[2].indicators.map((i) => i.key).sort()).toEqual(["dayshigher", "mayer", "sthmvrv", "vwap"]);
+    expect(view!.coins[0].history!.length).toBe(365);
     // A second run updates rather than duplicating.
     await t.action(internal.cycle.refreshCrypto, {});
     expect((await as.query(api.signals.board, { market: "crypto", horizon: "all" }))!).toHaveLength(4);
@@ -184,7 +185,13 @@ describe("US and NSE", () => {
     await send(t, "nse", "FMLY", walk(50, 7));
     await send(t, "us", "AAPL", walk(400, 8));
     await send(t, "us", "MSFT", walk(400, 9, today - 20 * DAY));
-    expect(await t.action(internal.cycle.refreshStocks, {})).toBe(5);
+    await send(t, "us", "GE", walk(900, 10));
+    expect(await t.action(internal.cycle.refreshStocks, {})).toBe(6);
+    // Enough history: the stock is backtested on its own prices, and its ticket says so.
+    const ev = (await as.query(api.cycle.evidence, { market: "us" }))!;
+    expect(ev).toMatchObject({ total: 3, withSignal: 2 });
+    expect(ev.tested.map((x) => x.symbol)).toEqual(["GE"]);
+    expect((await as.query(api.signals.board, { market: "us", horizon: "all" }))!.find((x) => x.symbol === "GE")!.analytics.reasons!.at(-1)).toContain("Backtest on this stock since");
     const nse = (await as.query(api.signals.board, { market: "nse", horizon: "all" }))!;
     expect(nse.map((s) => s.symbol).sort()).toEqual(["EABL", "FMLY", "SCOM"]);
     expect(nse.find((s) => s.symbol === "SCOM")!.action).not.toBe("WAIT");

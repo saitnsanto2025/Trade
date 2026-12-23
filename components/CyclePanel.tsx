@@ -37,8 +37,8 @@ function Curve({ coins, phone = false }: { coins: Coin[]; phone?: boolean }) {
   const at = (Object.keys(SPOT) as Phase[]).map((p) => ({ p, names: coins.filter((c) => c.phase === p).map((c) => short(c.symbol)) })).filter((x) => x.names.length);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className={phone ? "w-full sm:hidden" : "hidden w-full sm:block"} role="img" aria-label={`Market cycle. ${at.map((x) => `${x.names.join(", ")}: ${PHASES[x.p].name}`).join(". ")}`}>
-      <path d={arc(0.05, 0.4)} stroke="var(--color-buy)" strokeOpacity="0.28" strokeWidth="16" fill="none" />
-      <path d={arc(0.47, 0.88)} stroke="var(--color-sell)" strokeOpacity="0.28" strokeWidth="16" fill="none" />
+      <path d={arc(0.05, 0.46)} stroke="var(--color-buy)" strokeOpacity="0.28" strokeWidth="16" fill="none" />
+      <path d={arc(0.5, 0.88)} stroke="var(--color-sell)" strokeOpacity="0.28" strokeWidth="16" fill="none" />
       <path d={line} stroke="var(--color-text)" strokeWidth="2" fill="none" />
       <g className="fill-muted" fontSize={phone ? 27 : 15}>
         <text x={phone ? 4 : cx(0.13)} y={H - 6} textAnchor={phone ? "start" : "middle"}>Buy the value zone</text>
@@ -81,6 +81,41 @@ function CoinCard({ c, active, onPick }: { c: Coin; active: boolean; onPick: () 
       )}
       {ph && c.problem && <p className="mt-2 text-xs text-sell">{c.problem}</p>}
     </button>
+  );
+}
+
+/** Last year's price, coloured by what the rules said each day. */
+function History({ c }: { c: Coin }) {
+  const h = c.history ?? [];
+  if (h.length < 30) return null;
+  const w = 900, ht = 200, lo = Math.min(...h.map((d) => d.c)), hi = Math.max(...h.map((d) => d.c));
+  const x = (i: number) => (i / (h.length - 1)) * w;
+  const y = (v: number) => 8 + (1 - (v - lo) / (hi - lo || 1)) * (ht - 16);
+  const side = (p: string) => PHASES[p as Phase].bias;
+  const runs: { from: number; to: number; bias: string }[] = [];
+  h.forEach((d, i) => {
+    const b = side(d.p), last = runs[runs.length - 1];
+    if (last?.bias === b) last.to = i;
+    else runs.push({ from: Math.max(0, i - 1), to: i, bias: b });
+  });
+  return (
+    <figure>
+      <h3 className="font-semibold">{c.name} over the last year</h3>
+      <svg viewBox={`0 0 ${w} ${ht}`} preserveAspectRatio="none" className="mt-2 h-40 w-full sm:h-48" role="img" aria-label={`${c.name} price from ${fmtPrice(h[0].c)} to ${fmtPrice(h[h.length - 1].c)}, coloured by buy or stay-out phases`}>
+        {runs.map((r) => (
+          <polyline
+            key={r.from + r.bias}
+            points={h.slice(r.from, r.to + 1).map((d, k) => `${x(r.from + k).toFixed(1)},${y(d.c).toFixed(1)}`).join(" ")}
+            fill="none" stroke={r.bias === "long" ? "var(--color-buy)" : "var(--color-sell)"} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+      <figcaption className="num mt-1 flex flex-wrap justify-between gap-x-4 text-xs text-muted">
+        <span>{fmtDate(h[0].t)}, {fmtPrice(h[0].c)}</span>
+        <span><span className="text-buy">Green</span> buy phases, <span className="text-sell">red</span> sell or stay out. High {fmtPrice(hi)}, low {fmtPrice(lo)}</span>
+        <span>{fmtDate(h[h.length - 1].t)}, {fmtPrice(h[h.length - 1].c)}</span>
+      </figcaption>
+    </figure>
   );
 }
 
@@ -177,9 +212,9 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 function Backtest() {
   return (
     <div className="min-w-0">
-      <h3 className="font-semibold">Backtest on unseen years, 2022 to 2026</h3>
+      <h3 className="font-semibold">Backtest, 2022 to 2026</h3>
       <p className="mt-1 text-sm text-muted">
-        What each 1.00 saved weekly became, after 0.2% costs per trade. The rules were chosen on earlier years only.
+        What each 1.00 saved weekly became, after 0.2% costs per trade.
       </p>
       <div className="scrollbar-thin mt-2 overflow-x-auto">
         <table className="num w-full text-xs sm:text-sm">
@@ -209,8 +244,9 @@ function Backtest() {
         </table>
       </div>
       <p className="mt-2 text-sm text-muted">
-        Much of the smaller fall comes from holding more cash. In long bull runs the plan earned far less than buying every week. Going short in the sell and stay-out phases
-        lost money on all four coins, so treat those phases as &ldquo;be in cash&rdquo;, not &ldquo;go short&rdquo;.
+        On {backtest.wide.coins} other coins the plan averaged {backtest.wide.plan.toFixed(2)}, buying every week {backtest.wide.dca.toFixed(2)}, and the same cash share with no timing{" "}
+        {backtest.wide.mix.toFixed(2)}. So expect smaller falls from holding cash, not better timing: the strong results above may be luck. In long bull runs the plan can earn far less than
+        buying every week. Going short lost money on all four coins, so &ldquo;sell&rdquo; and &ldquo;stay out&rdquo; mean be in cash.
       </p>
     </div>
   );
@@ -234,11 +270,12 @@ export function CycleView({ data, onSave }: { data: CycleData | null; onSave: (k
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {data.coins.map((c) => <CoinCard key={c.symbol} c={c} active={c.symbol === coin.symbol} onPick={() => setPicked(c.symbol)} />)}
           </div>
+          <History c={coin} />
           {coin.indicators.length > 0 && (
             <div>
               <h3 className="font-semibold">{coin.name} indicators</h3>
               <Indicators c={coin} />
-              {coin.symbol !== "BTCUSDT" && <p className="mt-2 text-sm text-muted">{coin.name}&apos;s score is the average of these and Bitcoin&apos;s score. The links open the Bitcoin charts from your sheet.</p>}
+              {coin.symbol !== "BTCUSDT" && <p className="mt-2 text-sm text-muted">The links open the Bitcoin charts from your sheet. {coin.name}&apos;s own numbers are used here.</p>}
             </div>
           )}
           <div className="grid gap-8 border-t border-line pt-5 lg:grid-cols-2">

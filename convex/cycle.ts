@@ -1,12 +1,13 @@
 import { v } from "convex/values";
 import { COINS, INDICATORS, MANUAL, SCALE, scaleScore } from "../lib/cycle/assets";
-import { analyse, type IndicatorKey, type Series } from "../lib/cycle/engine";
+import { analyse, RULES_VERSION, type IndicatorKey, type Series } from "../lib/cycle/engine";
 import { PLAN, simulate } from "../lib/cycle/simulate";
 import { phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
 import { assemble, blockchainChart, DAY, onChain, prices, type Chain } from "../lib/cycle/sources";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { approvedProfile, requireApproved } from "./lib/access";
+import { deliverTo } from "./notifications";
 
 /*
  * DCA cycle signals. Runs on the platform itself every hour:
@@ -22,6 +23,7 @@ type Row = {
   phase?: string; score?: number; up?: boolean; since: number; price?: number; asOf?: number; problem?: string;
   indicators: { key: string; value?: number; rank?: number }[]; sources: string[];
   startedAt: number; live?: { weeks: number; plan: number; plain: number };
+  rules?: number; test?: Snapshot["test"]; history?: { t: number; c: number; p: string }[];
 };
 
 const rowArg = v.object({
@@ -41,6 +43,9 @@ const rowArg = v.object({
   sources: v.array(v.string()),
   startedAt: v.number(),
   live: v.optional(v.object({ weeks: v.number(), plan: v.number(), plain: v.number() })),
+  rules: v.optional(v.number()),
+  test: v.optional(v.object({ from: v.number(), plan: v.number(), weekly: v.number(), mix: v.number(), planDrop: v.number(), weeklyDrop: v.number() })),
+  history: v.optional(v.array(v.object({ t: v.number(), c: v.number(), p: v.string() }))),
 });
 
 function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
@@ -48,7 +53,7 @@ function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
     key: `${x.market}:${x.symbol}`, market: x.market, symbol: x.symbol, name: x.name ?? x.symbol, currency: x.currency,
     phase: x.phase ?? undefined, score: x.score ?? undefined, up: x.up ?? undefined, since: x.since,
     price: x.price ?? undefined, asOf: x.asOf ?? undefined, problem: x.problem,
-    indicators: [], sources: [], startedAt, ...more,
+    indicators: [], sources: [], startedAt, rules: RULES_VERSION, test: x.test, ...more,
   };
 }
 
@@ -56,7 +61,7 @@ export const started = internalQuery({
   args: {},
   handler: async (ctx) =>
     (await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", "crypto")).collect()).map((r) => ({
-      key: r.key, startedAt: r.startedAt, ready: r.phase !== undefined,
+      key: r.key, startedAt: r.startedAt, ready: r.phase !== undefined && r.rules === RULES_VERSION,
     })),
 });
 
@@ -65,7 +70,7 @@ export const save = internalMutation({
   handler: async (ctx, { rows }) => {
     for (const r of rows) {
       const old = await ctx.db.query("cycle").withIndex("by_key", (q) => q.eq("key", r.key)).unique();
-      const doc = { ...r, startedAt: old?.phase ? old.startedAt : r.startedAt, updatedAt: Date.now() };
+      const doc = { ...r, startedAt: old?.phase && old.rules === r.rules ? old.startedAt : r.startedAt, updatedAt: Date.now() };
       if (!old) await ctx.db.insert("cycle", doc);
       // A failed fetch keeps the last good reading and says why it is old.
       else if (r.problem && old.phase && r.market === "crypto") await ctx.db.patch(old._id, { problem: r.problem });
@@ -89,7 +94,6 @@ export const refreshCrypto = internalAction({
   handler: async (ctx): Promise<{ ok: string[]; failed: string[] }> => {
     const now = Date.now();
     const prior = new Map((await ctx.runQuery(internal.cycle.started, {})).filter((r) => r.ready).map((r) => [r.key, r.startedAt]));
-    let market: Map<number, number> | undefined;
     const rows: Row[] = [];
     const signals = [];
     const ok: string[] = [], failed: string[] = [];
@@ -98,8 +102,6 @@ export const refreshCrypto = internalAction({
       const id = { market: "crypto" as const, symbol: coin.symbol, name: coin.name, currency: "USDT" };
       const key = `crypto:${coin.symbol}`;
       try {
-        // The other coins are scored half on Bitcoin's cycle, as backtested.
-        if (coin.id !== "btc" && !market) throw new Error("Bitcoin's score is missing, and this coin's score needs it");
         const { bars, source } = await prices(coin, now);
         const sources = [source];
         const chain: Chain = await onChain(coin.id).catch(() => new Map());
@@ -117,8 +119,7 @@ export const refreshCrypto = internalAction({
         if (!n || now - s.t[n - 1] > 3 * DAY) throw new Error("Prices are out of date");
         const startedAt = Math.min(prior.get(key) ?? Infinity, s.t[n - 1]);
         const tail = Math.max(400, Math.ceil((now - startedAt) / DAY) + 30);
-        const { days, raw } = analyse(s, { bitcoin: coin.id === "btc", market, tail });
-        if (coin.id === "btc") market = new Map(s.t.flatMap((t, i) => (days[i].score == null ? [] : [[t, days[i].score!] as [number, number]])));
+        const { days, raw } = analyse(s, { bitcoin: coin.id === "btc", tail });
         const d = days[n - 1];
         if (!d.phase) throw new Error("Not enough history for a signal");
         const snap: Snapshot = { ...id, phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), price: s.close[n - 1], asOf: s.t[n - 1] };
@@ -133,6 +134,11 @@ export const refreshCrypto = internalAction({
         const used = indicators.filter((x) => x.rank != null).length;
         rows.push(toRow(snap, startedAt, {
           indicators, sources,
+          history: s.t.slice(-365).flatMap((t, i) => {
+            const j = n - Math.min(365, n) + i;
+            const phase = days[j].phase;
+            return phase ? [{ t, c: s.close[j], p: phase }] : [];
+          }),
           live: { weeks: Math.floor((s.t[n - 1] - startedAt) / (7 * DAY)), plan: plan.multiple, plain: plain.multiple },
         }));
         signals.push(toSignal(snap, now, [`${used} indicators from your valuation sheet used`])!);
@@ -230,6 +236,43 @@ export const refreshStocks = internalAction({
   },
 });
 
+const ALERT = { crypto: "Crypto prices have stopped updating", us: "US prices have stopped updating", nse: "NSE prices have stopped updating" } as const;
+const LIMIT_DAYS = { crypto: 2, us: 5, nse: 5 } as const;
+
+/** Tells the admins when a market's prices stop, at most once every three days. */
+export const health = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const admins = (await ctx.db.query("profiles").collect()).filter((p) => p.status === "approved" && p.role !== "trader");
+    let sent = 0;
+    for (const m of ["crypto", "us", "nse"] as const) {
+      const rows = await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", m)).collect();
+      // Coins are all essential, so the oldest counts; for stocks, the newest shows whether the job ran.
+      const dates = rows.map((r) => r.asOf ?? 0);
+      if (!dates.length) continue;
+      const last = m === "crypto" ? Math.min(...dates) : Math.max(...dates);
+      if (now - last <= (LIMIT_DAYS[m] + 1) * DAY) continue;
+      const day = last ? new Date(last).toISOString().slice(0, 10) : "never";
+      for (const a of admins) {
+        const recent = await ctx.db
+          .query("notifications")
+          .withIndex("by_user_created", (q) => q.eq("userId", a.userId).gt("createdAt", now - 3 * DAY))
+          .filter((q) => q.eq(q.field("title"), ALERT[m]))
+          .first();
+        if (recent) continue;
+        sent += await deliverTo(ctx, a.userId, {
+          kind: "validation", market: m, tone: "sell", title: ALERT[m],
+          body: m === "crypto"
+            ? `Last price: ${day}. Check the Convex logs for cycle:refreshCrypto.`
+            : `Last price: ${day}. Check that the nightly job is running on the Mac.`,
+        });
+      }
+    }
+    return sent;
+  },
+});
+
 // ---------------------------------------------------------------------------
 // Read side and hand-recorded readings
 // ---------------------------------------------------------------------------
@@ -244,6 +287,23 @@ export const crypto = query({
     return {
       coins: COINS.flatMap((c) => rows.find((r) => r.symbol === c.symbol) ?? []),
       readings: readings.map((r) => ({ key: r.key, label: r.label, at: r.at })),
+    };
+  },
+});
+
+/** How the rules did on each stock's own stored prices, and overall. */
+export const evidence = query({
+  args: { market: v.union(v.literal("us"), v.literal("nse")) },
+  handler: async (ctx, { market }) => {
+    if (!(await approvedProfile(ctx))) return null;
+    const rows = await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", market)).collect();
+    const tested = rows.flatMap((r) => (r.test ? [{ symbol: r.symbol, name: r.name, ...r.test }] : []));
+    tested.sort((a, b) => b.plan / b.weekly - a.plan / a.weekly);
+    return {
+      total: rows.length,
+      withSignal: rows.filter((r) => r.phase).length,
+      lastPrice: Math.max(0, ...rows.map((r) => r.asOf ?? 0)) || null,
+      tested,
     };
   },
 });

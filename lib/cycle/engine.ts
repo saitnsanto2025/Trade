@@ -39,11 +39,14 @@ export type Params = {
   sell: number; // score at or above this is the profit-taking zone
 };
 
+/** Raise this when a rule changes: live tracking then starts again. */
+export const RULES_VERSION = 2;
+
 export const DEFAULTS: Params = {
   window: 1460,
   minHistory: 365,
   trendFast: 1,
-  trendSlow: 140, // 20 weeks. Chosen on pre-2022 data only; see docs/DCA_BACKTEST.md
+  trendSlow: 100, // about 14 weeks. Chosen on pre-2022 data only; see docs/DCA_BACKTEST.md
   flipDays: 14,
   value: 25,
   dcaTo: 45,
@@ -167,7 +170,7 @@ export function phaseOf(score: number, up: boolean, sinceFlip: number, p: Params
   return sinceFlip < p.flipDays ? "CUT" : "AVOID";
 }
 
-/** Runs the whole history. `extra` holds a second score (BTC's, for the other coins) averaged in by day. */
+/** Runs the whole history. `market` is an optional second score averaged in by day (not used by the live rules). */
 export function analyse(
   s: Series,
   opts: { bitcoin?: boolean; params?: Partial<Params>; market?: Map<number, number>; only?: IndicatorKey[]; tail?: number } = {},
