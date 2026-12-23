@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Phase } from "../lib/cycle/engine";
 import { replay, weeklyAt, weekOf, weekOrder, type Entry } from "../lib/cycle/myplan";
-import { COINS, PHASES } from "../lib/cycle/assets";
+import { COINS, PHASES, tracked } from "../lib/cycle/assets";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { approvedProfile, requireApproved } from "./lib/access";
@@ -77,7 +77,7 @@ export const choices = query({
     const out = [];
     for (const m of ["crypto", "us", "nse"] as const) {
       const rows = await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", m)).collect();
-      out.push(...rows.filter((r) => r.price).map((r) => ({ key: r.key, market: m, symbol: r.symbol, name: r.name, currency: r.currency })));
+      out.push(...rows.filter((r) => r.price && tracked(m, r.symbol)).map((r) => ({ key: r.key, market: m, symbol: r.symbol, name: r.name, currency: r.currency })));
     }
     return out;
   },

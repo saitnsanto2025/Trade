@@ -10,8 +10,9 @@ export const COINS = [
 
 const COIN_SYMBOLS = new Set<string>(COINS.map((c) => c.symbol));
 
-/** Every market shows everything except crypto, which is limited to COINS. */
+/** Crypto is limited to COINS. A lower-case NSE name is a data file sent by mistake, not a ticker. */
 export function tracked(market: string, symbol: string) {
+  if (market === "nse") return symbol === symbol.toUpperCase();
   return market !== "crypto" || COIN_SYMBOLS.has(symbol);
 }
 

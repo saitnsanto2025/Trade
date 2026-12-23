@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { COINS, INDICATORS, MANUAL, SCALE, scaleScore } from "../lib/cycle/assets";
+import { COINS, tracked, INDICATORS, MANUAL, SCALE, scaleScore } from "../lib/cycle/assets";
 import { analyse, RULES_VERSION, type IndicatorKey, type Series } from "../lib/cycle/engine";
 import { PLAN, simulate } from "../lib/cycle/simulate";
 import { adjustNse, cutSince, phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
@@ -217,8 +217,8 @@ export const stockList = internalQuery({
     for (const m of ["us", "nse"] as const) {
       const read = new Map((await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", m)).collect()).map((r) => [r.key, r]));
       const rows = await ctx.db.query("instruments").withIndex("by_market", (q) => q.eq("market", m)).collect();
-      out.push(...rows.map((i) => ({
-        key: i.key, market: m, symbol: i.symbol, name: i.name, currency: i.currency,
+      out.push(...rows.filter((i) => tracked(m, i.symbol)).map((i) => ({
+        key: i.key, market: m, symbol: i.symbol, name: i.name, currency: i.currency, lastTime: i.lastTime ?? 0,
         due: ((r) => !r || r.rules !== RULES_VERSION || i.updatedAt >= r.updatedAt || now - r.updatedAt > DAY)(read.get(i.key)),
       })));
     }
@@ -246,7 +246,9 @@ export const refreshStocks = internalAction({
     const snaps: Snapshot[] = [];
     const anchors = await ctx.runQuery(internal.plans.anchors, {});
     const splits: { id: Id<"dcaPlans">; factor: number }[] = [];
-    for (const i of await ctx.runQuery(internal.cycle.stockList, {})) {
+    const stocks = await ctx.runQuery(internal.cycle.stockList, {});
+    const newest = (m: string) => Math.max(0, ...stocks.filter((x) => x.market === m).map((x) => x.lastTime));
+    for (const i of stocks) {
       if (!i.due) continue; // no new prices since the last reading
       const s: Series = await ctx.runQuery(internal.cycle.dailySeries, { key: i.key });
       for (const a of anchors.filter((x) => x.key === i.key)) {
@@ -256,7 +258,7 @@ export const refreshStocks = internalAction({
         const factor = a.price / checked.close[at];
         if (Math.abs(factor - 1) > 0.03) splits.push({ id: a.id, factor });
       }
-      snaps.push(stockSnapshot({ market: i.market, symbol: i.symbol, name: i.name, currency: i.currency }, s, now));
+      snaps.push(stockSnapshot({ market: i.market, symbol: i.symbol, name: i.name, currency: i.currency }, s, now, newest(i.market)));
     }
     if (!snaps.length) return 0;
     if (splits.length) await ctx.runMutation(internal.plans.foundSplits, { splits });
@@ -330,7 +332,7 @@ export const evidence = query({
   args: { market: v.union(v.literal("us"), v.literal("nse")) },
   handler: async (ctx, { market }) => {
     if (!(await approvedProfile(ctx))) return null;
-    const rows = await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", market)).collect();
+    const rows = (await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", market)).collect()).filter((r) => tracked(market, r.symbol));
     const tested = rows.flatMap((r) => (r.test ? [{ symbol: r.symbol, name: r.name, ...r.test }] : []));
     tested.sort((a, b) => b.plan / b.weekly - a.plan / a.weekly);
     return {
