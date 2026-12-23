@@ -32,14 +32,21 @@ function shortOnly(close, days, from, to, cost = 0.002) {
   }
   return w;
 }
-function period(a, f, t, days = all[a]) {
-  const s = S[a], x = at(s, f), y = at(s, t);
-  const p = simulate(s.close, days, x, y, PLAN), d = simulate(s.close, days, x, y, null);
-  const m = steadyMix(s.close, x, y, p.invested);
+const geoMean = (x) => Math.exp(x.reduce((a, b) => a + Math.log(b), 0) / x.length);
+const avg = (x) => x.reduce((a, b) => a + b, 0) / x.length;
+/** The same period started on each of seven days, so orders fall on every weekday once. */
+function week(s, days, x, y, cost = 0.002) {
+  return Array.from({ length: 7 }, (_, k) => {
+    const p = simulate(s.close, days, x + k, y, PLAN, cost), d = simulate(s.close, days, x + k, y, null, cost);
+    const m = steadyMix(s.close, x + k, y, p.invested, cost);
+    return { plan: p.multiple, dca: d.multiple, mix: m.multiple, pd: p.maxDrawdown, dd: d.maxDrawdown, md: m.maxDrawdown, inv: p.invested };
+  });
+}
+function period(a, f, t, days = all[a], cost) {
+  const s = S[a], x = at(s, f), y = at(s, t), w = week(s, days, x, y, cost), g = (k) => r2(geoMean(w.map((z) => z[k]))), v = (k) => r2(avg(w.map((z) => z[k])));
   return {
-    from: f, to: new Date(s.t[y]).toISOString().slice(0, 10),
-    plan: r2(p.multiple), planDrop: r2(p.maxDrawdown), dca: r2(d.multiple), dcaDrop: r2(d.maxDrawdown),
-    mix: r2(m.multiple), mixDrop: r2(m.maxDrawdown), invested: r2(p.invested), short: r2(shortOnly(s.close, days, x, y)),
+    from: f, to: new Date(s.t[y]).toISOString().slice(0, 10), plan: g("plan"), planLow: r2(Math.min(...w.map((z) => z.plan))), planHigh: r2(Math.max(...w.map((z) => z.plan))),
+    planDrop: v("pd"), dca: g("dca"), dcaDrop: v("dd"), mix: g("mix"), mixDrop: v("md"), invested: v("inv"), short: r2(shortOnly(s.close, days, x, y)),
   };
 }
 const TEST = ["2022-01-01", "2026-12-31"];
@@ -48,8 +55,7 @@ for (const a of ids) {
   out.test[a] = period(a, ...TEST);
   const po = period(a, ...TEST, priceOnly[a]);
   out.priceOnly[a] = { plan: po.plan, planDrop: po.planDrop };
-  const s = S[a], x = at(s, TEST[0]), y = at(s, TEST[1]);
-  out.doubleCost[a] = r2(simulate(s.close, all[a], x, y, PLAN, 0.004).multiple);
+  out.doubleCost[a] = period(a, ...TEST, all[a], 0.004).plan;
   // Start in any month from Jan 2022 to Dec 2024: how often did the plan beat plain weekly buying?
   let n = 0, more = 0, safer = 0;
   for (let k = 0; k < 36; k++) {
@@ -64,22 +70,23 @@ out.training.btc2 = period("btc", "2018-01-01", "2021-12-31");
 out.training.eth = period("eth", "2017-01-01", "2021-12-31");
 // Other coins, including ones that collapsed: does it hold up beyond the four?
 if (process.argv[3]) {
-  const starts = Array.from({ length: 10 }, (_, k) => new Date(Date.UTC(2022, k * 3, 1)).toISOString().slice(0, 10));
-  const coins = {};
-  for (const f of fs.readdirSync(process.argv[3]).filter((x) => x.endsWith(".json"))) {
-    const s = JSON.parse(fs.readFileSync(path.join(process.argv[3], f), "utf8"));
-    const days = analyse(s).days;
-    coins[f.slice(0, -5)] = starts.map((d) => {
-      const x = at(s, d), y = s.t.length - 1;
-      const p = simulate(s.close, days, x, y, PLAN), w = simulate(s.close, days, x, y, null), m = steadyMix(s.close, x, y, p.invested);
-      return { plan: p.multiple, dca: w.multiple, mix: m.multiple, pd: p.maxDrawdown, dd: w.maxDrawdown };
-    });
-  }
-  const rows = Object.values(coins).flat();
-  const geo = (k) => r2(Math.exp(rows.reduce((a, r) => a + Math.log(r[k]), 0) / rows.length));
-  const avg = (k) => r2(rows.reduce((a, r) => a + r[k], 0) / rows.length);
-  const wins = (k) => Object.values(coins).filter((rs) => rs.reduce((a, r) => a + Math.log(r.plan / r[k]), 0) > 0).length;
-  out.wide = { coins: Object.keys(coins).length, plan: geo("plan"), dca: geo("dca"), mix: geo("mix"), planDrop: avg("pd"), dcaDrop: avg("dd"), beatDca: wins("dca"), beatMix: wins("mix") };
+  const others = Object.fromEntries(fs.readdirSync(process.argv[3]).filter((f) => f.endsWith(".json")).map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(process.argv[3], f), "utf8"))]));
+  const days = Object.fromEntries(Object.entries(others).map(([a, s]) => [a, analyse(s).days]));
+  const summary = (set, starts, end) => {
+    const per = {};
+    for (const [a, s, d] of set) for (const f of starts) {
+      const x = at(s, f), y = s.t.findIndex((t) => t >= end) < 0 ? s.t.length - 1 : s.t.findIndex((t) => t >= end);
+      if (s.t[0] > Date.parse(f) || y - x < 500 || !d.slice(x, x + 30).some((q) => q.phase)) continue;
+      (per[a] ??= []).push(...week(s, d, x, y));
+    }
+    const rows = Object.values(per).flat(), g = (k) => r2(geoMean(rows.map((r) => r[k]))), v = (k) => r2(avg(rows.map((r) => r[k])));
+    const wins = (k) => Object.values(per).filter((rs) => geoMean(rs.map((r) => r.plan / r[k])) > 1).length;
+    return { coins: Object.keys(per).length, plan: g("plan"), dca: g("dca"), mix: g("mix"), planDrop: v("pd"), dcaDrop: v("dd"), mixDrop: v("md"), beatDca: wins("dca"), beatMix: wins("mix") };
+  };
+  const list = Object.entries(others).map(([a, s]) => [a, s, days[a]]);
+  out.wide = summary(list, Array.from({ length: 10 }, (_, k) => new Date(Date.UTC(2022, k * 3, 1)).toISOString().slice(0, 10)), Infinity);
+  // Before 2022, with Bitcoin and Ethereum: the years the rules were chosen on.
+  out.wide.before = summary([["btc", S.btc, all.btc], ["eth", S.eth, all.eth], ...list], ["2014-01-01", "2015-01-01", "2016-01-01", "2017-01-01", "2018-01-01", "2018-07-01", "2019-01-01", "2019-07-01", "2020-01-01"], Date.UTC(2021, 11, 31));
   console.log("wide", out.wide);
 }
 fs.writeFileSync(new URL("../lib/cycle/backtest.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");

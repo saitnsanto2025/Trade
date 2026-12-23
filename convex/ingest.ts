@@ -191,7 +191,7 @@ export const signals = internalMutation({
     // When set, active signals from this source in these markets that are
     // missing from the batch are closed: the nightly plan is a full snapshot.
     snapshotMarkets: v.optional(v.array(market)),
-    // A partial crypto run: only these symbols' older signals are closed.
+    // A partial run: only these "market:SYMBOL" keys' older signals are closed.
     replaceFor: v.optional(v.array(v.string())),
   },
   handler: async (ctx, { source, items: sent, snapshotMarkets, replaceFor }) => {
@@ -244,28 +244,19 @@ export const signals = internalMutation({
           existing.status === "active" ? doc : resume ? { ...doc, status: "active" as const, closedAt: undefined } : { updatedAt: now },
         );
       } else {
-        // A cycle phase is news only when it changes what to do.
-        const before = source === "cycle"
-          ? await ctx.db
-              .query("signals")
-              .withIndex("by_instrument", (q) => q.eq("instrumentKey", inst.key))
-              .order("desc")
-              .filter((q) => q.and(q.eq(q.field("source"), "cycle"), q.neq(q.field("action"), "WAIT")))
-              .first()
-          : null;
-        const news = source !== "cycle" || (s.market === "crypto" ? before?.action !== s.action : !!before && before.action !== s.action);
         const id = await ctx.db.insert("signals", { ...doc, externalId: s.externalId, status: "active", createdAt: now });
-        if (news) created.push((await ctx.db.get(id))!);
+        // DCA phases are reported once a week with the plan (plans.remind), not as they flip.
+        if (source !== "cycle") created.push((await ctx.db.get(id))!);
       }
     }
     let closed = 0;
-    for (const m of snapshotMarkets ?? (replaceFor ? (["crypto"] as const) : [])) {
+    for (const m of snapshotMarkets ?? (replaceFor ? (["crypto", "us", "nse"] as const) : [])) {
       const active = await ctx.db
         .query("signals")
         .withIndex("by_status_market", (q) => q.eq("status", "active").eq("market", m))
         .collect();
       for (const a of active) {
-        if (a.source === source && !seen.has(a.externalId) && (!replaceFor || replaceFor.includes(a.symbol))) {
+        if (a.source === source && !seen.has(a.externalId) && (!replaceFor || replaceFor.includes(a.instrumentKey))) {
           await ctx.db.patch(a._id, { status: "closed", closedAt: now, updatedAt: now });
           closed++;
         }

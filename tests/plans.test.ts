@@ -5,7 +5,9 @@ import { api, internal } from "../convex/_generated/api";
 import { ensureProfile } from "../convex/lib/access";
 import schema from "../convex/schema";
 import type { Phase } from "../lib/cycle/engine";
-import { replay, weekOf, weekOrder, type Entry } from "../lib/cycle/myplan";
+import { analyse } from "../lib/cycle/engine";
+import { replay, weekOf, weekOrder, WEEK, type Entry, type Plan } from "../lib/cycle/myplan";
+import { adjustNse, cutSince, stockSnapshot } from "../lib/cycle/signal";
 import { PLAN, simulate } from "../lib/cycle/simulate";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -33,21 +35,87 @@ describe("plan arithmetic", () => {
     expect(weekOf(MON + 6.9 * DAY)).toBe(MON);
   });
 
-  test("following every order gives the same result as the backtest", () => {
+  test("following every order gives the backtest's result, costs included", () => {
     const cycle: Phase[] = ["SDCA_BUY", "LUMP_SUM", "DCA", "DCA_MANAGE", "DCA_SMALLCAPS", "SDCA_SELL", "CUT", "AVOID"];
     const close = Array.from({ length: 7 * 80 }, (_, i) => 100 * Math.exp(0.6 * Math.sin(i / 60)));
     const days = close.map((_, i) => ({ phase: cycle[Math.floor(i / 21) % 8] }));
-    const bt = simulate(close, days, 7, close.length - 1, PLAN, 0);
+    const t = close.map((_, i) => MON - 7 * DAY + i * DAY);
+    const cost = 0.002;
+    const bt = simulate(close, days, 7, close.length - 1, PLAN, cost);
+    const plan: Plan = { startWeek: MON, startCash: 0, startUnits: 0, startPrice: close[7], rates: [{ week: MON, weekly: 100 }], prices: [] };
     const entries: Entry[] = [];
-    const start = { cash: 0, units: 0, price: 100 };
     for (let i = 7; i < close.length; i += 7) {
-      const o = weekOrder(days[i - 1].phase, replay(start, entries), 100, close[i]);
-      entries.push({ week: i, saved: 100, bought: o.buy, sold: o.sell, price: close[i], fee: 0 });
+      const cut = cutSince(t.slice(0, i), days.slice(0, i) as never) !== undefined;
+      const o = weekOrder(days[i - 1].phase, cut, replay(plan, entries, t[i]), 100, close[i]);
+      if (o.sell > 0) entries.push({ kind: "sell", at: t[i], money: o.sell * (1 - cost), units: o.sellUnits });
+      else if (o.buy > 0) entries.push({ kind: "buy", at: t[i], money: o.buy, units: (o.buy * (1 - cost)) / close[i] });
     }
-    const s = replay(start, entries);
-    const mine = s.cash + s.units * close[close.length - 1];
-    expect(Math.abs(mine / bt.value - 1)).toBeLessThan(1e-4); // cents rounding only
+    const s = replay(plan, entries, t[t.length - 1]);
+    expect(Math.abs((s.cash + s.units * close[close.length - 1]) / bt.value - 1)).toBeLessThan(2e-4); // cents rounding only
     expect(s.putIn).toBe(bt.saved);
+  });
+
+  test("on real rules, a late sale is only ever due when the backtest holds nothing", () => {
+    let x = 5, px = 100;
+    const close = Array.from({ length: 2500 }, (_, i) => { x = (x * 16807) % 2147483647; px *= Math.exp(0.004 * Math.sin(i / 220) + 0.05 * (x / 2147483647 - 0.5)); return px; });
+    const t = close.map((_, i) => MON + i * DAY);
+    const { days } = analyse({ t, close });
+    let due = 0;
+    for (let start = 0; start < 7; start++) {
+      let units = 0;
+      for (let i = 400 + start; i < close.length; i += 7) {
+        const p = days[i - 1].phase!;
+        const cut = cutSince(t.slice(0, i), days.slice(0, i)) !== undefined;
+        if (cut && p !== "CUT") { due++; expect(units).toBe(0); }
+        units = units * (1 - PLAN.sell[p]) + PLAN.invest[p];
+      }
+    }
+    expect(due).toBeGreaterThan(20);
+  });
+
+  describe("NSE jumps", () => {
+    const n = 600;
+    const t: number[] = [];
+    for (let d = Date.now() - DAY; t.length < n; d -= DAY) if (![0, 6].includes(new Date(d).getUTCDay())) t.unshift(d);
+    const base = t.map((_, i) => 20 + 3 * Math.sin(i / 50) + i / 100);
+    const id = { market: "nse" as const, symbol: "KCB", currency: "KES" };
+    const read = (close: number[], tt = t) => stockSnapshot(id, { t: tt, close }, Date.now());
+
+    test("a bonus issue or split is not a bargain", () => {
+      for (const ratio of [2 / 3, 5 / 6, 0.5, 0.1]) {
+        const x = read(base.map((c, i) => (i >= 580 ? c * ratio : c)));
+        expect(x.phase).toBe(read(base).phase);
+        expect(x.score).toBeCloseTo(read(base).score!, 0);
+      }
+    });
+    test("one wrong price changes nothing, wherever it is", () => {
+      for (const at of [540, 590, 594]) for (const k of [0.84, 0.1, 1.4]) {
+        const x = read(base.map((c, i) => (i === at ? c * k : c)));
+        expect(x).toMatchObject({ phase: read(base).phase });
+        expect(x.score).toBeCloseTo(read(base).score!, 0);
+      }
+    });
+    test("a fresh jump gives no signal until it is clear", () => {
+      const x = read(base.map((c, i) => (i >= 598 ? c * 0.66 : c)));
+      expect(x.phase).toBeNull();
+      expect(x.problem).toContain("may be a bonus issue");
+    });
+    test("a 1-for-5 bonus is still caught when the price then rises", () => {
+      const x = read(base.map((c, i) => (i >= 580 ? c * (5 / 6) * Math.min(1.08, 1 + 0.016 * (i - 580)) : c)));
+      expect(x.phase).not.toBe("SDCA_BUY");
+      expect(x.score!).toBeGreaterThan(40);
+    });
+    test("a big move after missed trading days: no signal while recent, taken as real later", () => {
+      const without = (at: number, k: number) => {
+        const keep = (_: unknown, i: number) => i !== at - 1;
+        return { t: t.filter(keep), close: base.map((c, i) => (i >= at ? c * k : c)).filter(keep) };
+      };
+      const recent = without(585, 5 / 6);
+      expect(read(recent.close, recent.t).problem).toContain("may be a bonus issue");
+      const old = adjustNse(without(500, 0.8));
+      expect(old.unsure).toBeUndefined();
+      expect(old.close[0]).toBe(base[0]);
+    });
   });
 });
 
@@ -55,30 +123,177 @@ describe("plans", () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(MON + 6 * 3_600_000); });
   afterEach(() => vi.useRealTimers());
 
-  test("order, record, once a week, undo", async () => {
+  const setRow = (t: ReturnType<typeof convexTest>, over: Record<string, unknown>) =>
+    t.run(async (ctx) => { const c = await ctx.db.query("cycle").first(); await ctx.db.patch(c!._id, { asOf: Date.now() - DAY, ...over }); });
+
+  test("order, record with a fee, once a week, undo", async () => {
     const t = convexTest(schema, modules);
     const { as } = await user(t, "ephraimlichuma.w@gmail.com");
     await t.run(async (ctx) => { await ctx.db.insert("cycle", row()); });
     const id = await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 50, startCash: 200, startUnits: 0.01 });
     const get = async () => (await as.query(api.plans.mine, { now: Date.now() }))![0];
-    expect(await get()).toMatchObject({ order: { buy: 70, sell: 0 }, cash: 200, putIn: 700 });
+    expect(await get()).toMatchObject({ order: { buy: 70, sell: 0 }, cash: 250, putIn: 750 });
 
-    await as.mutation(api.plans.record, { id, saved: 50, bought: 70, sold: 0, price: 50_000, fee: 0.1 });
+    await as.mutation(api.plans.record, { id, kind: "buy", money: 70, units: 0.001398 });
     const after = await get();
-    expect(after.order).toBeNull();
-    expect(after.done).toEqual({ bought: 70, sold: 0 });
-    expect(after.cash).toBeCloseTo(179.9, 6);
-    expect(after.units).toBeCloseTo(0.0114, 9);
-    await expect(as.mutation(api.plans.record, { id, saved: 50, bought: 0, sold: 0, price: 50_000, fee: 0 })).rejects.toThrow("already recorded");
-
-    vi.setSystemTime(MON + 7 * DAY);
-    await t.run(async (ctx) => { const c = await ctx.db.query("cycle").first(); await ctx.db.patch(c!._id, { asOf: Date.now() - DAY }); });
-    expect((await get()).order).not.toBeNull();
-    await expect(as.mutation(api.plans.record, { id, saved: 50, bought: 9999, sold: 0, price: 50_000, fee: 0 })).rejects.toThrow("more than this plan's cash");
-    await expect(as.mutation(api.plans.record, { id, saved: 50, bought: 0, sold: 9999, price: 50_000, fee: 0 })).rejects.toThrow("more than you own");
-    vi.setSystemTime(MON + 8 * 3_600_000);
+    expect(after).toMatchObject({ order: null, done: { bought: 70, sold: 0 }, cash: 180 });
+    expect(after.units).toBeCloseTo(0.011398, 9);
+    await expect(as.mutation(api.plans.record, { id, kind: "sell", money: 9999, units: 5 })).rejects.toThrow("correct your balances");
     await as.mutation(api.plans.undo, { id });
-    expect(await get()).toMatchObject({ order: { buy: 70 }, cash: 200 });
+    expect(await get()).toMatchObject({ order: { buy: 70 }, cash: 250 });
+  });
+
+  test("a first order plus its fee can be recorded; the extra counts as money put in", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row()); });
+    const id = await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 100 });
+    await as.mutation(api.plans.record, { id, kind: "buy", money: 100.1, units: 0.002 });
+    const p = (await as.query(api.plans.mine, { now: Date.now() }))![0];
+    expect(p.cash).toBe(0);
+    expect(p.putIn).toBeCloseTo(100.1, 9);
+  });
+
+  test("weeks nobody recorded still count, and can be corrected", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row({ phase: "AVOID" })); });
+    const id = await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 100 });
+    vi.setSystemTime(MON + 20 * WEEK + 3_600_000);
+    await setRow(t, { phase: "LUMP_SUM" });
+    const get = async () => (await as.query(api.plans.mine, { now: Date.now() }))![0];
+    expect(await get()).toMatchObject({ unrecorded: 20, cash: 2100, order: { buy: 1100 } });
+    await as.mutation(api.plans.record, { id, kind: "fix", money: 300, units: 0 });
+    expect(await get()).toMatchObject({ cash: 300, putIn: 300, order: { buy: 200 } }); // a correction isn't this week's order
+  });
+
+  test("a missed cut stays due until it is sold", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row({ phase: "DCA" })); });
+    const id = await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 100, startUnits: 0.1 });
+    await as.mutation(api.plans.record, { id, kind: "buy", money: 100, units: 0.002 });
+    const get = async () => (await as.query(api.plans.mine, { now: Date.now() }))![0];
+    // The trend breaks later the same week: nothing to do yet, but it is announced.
+    await setRow(t, { phase: "CUT", cutSince: MON + 2 * DAY });
+    expect(await get()).toMatchObject({ order: null, sellNext: true });
+    // Three weeks later, long after the cut phase ended.
+    vi.setSystemTime(MON + 3 * WEEK);
+    await setRow(t, { phase: "AVOID", cutSince: MON + 2 * DAY });
+    const p = await get();
+    expect(p.order).toMatchObject({ buy: 0, all: true });
+    expect(p.order!.sellUnits).toBeCloseTo(0.102, 9);
+    await as.mutation(api.plans.record, { id, kind: "sell", money: 4900, units: p.units });
+    expect(await get()).toMatchObject({ units: 0, sellNext: false });
+  });
+
+  test("a split blocks the order until the owner confirms the new count", async () => {
+    vi.useRealTimers();
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    const end = Math.floor(Date.now() / DAY) * DAY - DAY;
+    const send = (k: number) => t.mutation(internal.ingest.candles, {
+      instrument: { market: "us", symbol: "NVDA", currency: "USD" }, interval: "1d",
+      candles: Array.from({ length: 400 }, (_, i) => { const c = (200 + 10 * Math.sin(i / 30)) * k; return { t: (end - (399 - i) * DAY) / 1000, o: c, h: c, l: c, c, v: 1000 }; }),
+    });
+    await send(1);
+    await t.action(internal.cycle.refreshStocks, {});
+    const id = await as.mutation(api.plans.save, { key: "us:NVDA", weekly: 100, startUnits: 10 });
+    const get = async () => (await as.query(api.plans.mine, { now: Date.now() }))![0];
+    const before = await get();
+    expect(before.split).toBeNull();
+
+    await send(0.1); // 10-for-1, history restated
+    await t.action(internal.cycle.refreshStocks, {});
+    const asked = await get();
+    expect(asked.split).toBeCloseTo(10, 6);
+    expect(asked.order).toBeNull();
+    await t.mutation(internal.plans.remind, {});
+    expect((await as.query(api.notifications.inbox, {}))!.items.at(-1)!.body).toContain("may have split");
+
+    await as.mutation(api.plans.record, { id, kind: "split", money: 0, units: 10 });
+    const after = await get();
+    expect(after).toMatchObject({ split: null, units: 100, putIn: before.putIn, done: null });
+    expect(after.order).not.toBeNull(); // confirming a split isn't this week's trade
+    await as.mutation(api.plans.undo, { id });
+    expect(await get()).toMatchObject({ split: 10, units: 10, order: null }); // asked again
+    await expect(as.mutation(api.plans.record, { id, kind: "fix", money: 0, units: 100 })).rejects.toThrow("First answer whether it split");
+    await as.mutation(api.plans.record, { id, kind: "split", money: 0, units: 10 });
+    expect(after.cash + after.units * after.price!).toBeCloseTo(before.cash + before.units * before.price!, 4);
+    await t.run(async (ctx) => { for (const i of await ctx.db.query("instruments").collect()) await ctx.db.patch(i._id, { updatedAt: Date.now() + 1000 }); });
+    await t.action(internal.cycle.refreshStocks, {});
+    expect((await get()).split).toBeNull(); // asked once
+  });
+
+  test("adding units already owned is not a profit", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row()); });
+    const id = await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 600 });
+    await as.mutation(api.plans.record, { id, kind: "fix", money: 600, units: 0.1 });
+    const p = (await as.query(api.plans.mine, { now: Date.now() }))![0];
+    expect(p.putIn).toBe(5600);
+    expect(p.cash + p.units * p.price!).toBe(5600);
+  });
+
+  test("a long Monday message puts sales first", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    for (let i = 0; i < 10; i++) {
+      const symbol = `S${i}`;
+      await t.run(async (ctx) => { await ctx.db.insert("cycle", row({ key: `us:${symbol}`, market: "us", symbol, currency: "USD", ...(i === 9 ? { phase: "AVOID", cutSince: MON - DAY } : {}) })); });
+      await as.mutation(api.plans.save, { key: `us:${symbol}`, weekly: 10, startUnits: 1 });
+    }
+    await t.mutation(internal.plans.remind, {});
+    expect((await as.query(api.notifications.inbox, {}))!.items[0].body.split("\n")[0]).toContain("S9: sell everything");
+  });
+
+  test("missing data is said on the plan and in the Monday message", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row({ problem: "Couldn't refresh: x" })); });
+    await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 100 });
+    expect((await as.query(api.plans.mine, { now: Date.now() }))![0].warning).toContain("Couldn't refresh");
+    await t.mutation(internal.plans.remind, {});
+    expect((await as.query(api.notifications.inbox, {}))!.items[0].body).toBe("BTC: buy USDT 100.00 (some data is missing, check the app)");
+  });
+
+  test("Monday tells stock followers what changed, and only then", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await as.mutation(api.notifications.savePrefs, { markets: ["nse"], newSignals: true, outcomes: true, validation: true, minConfidence: 0 });
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row({ key: "nse:SCOM", market: "nse", symbol: "SCOM", phase: "DCA" })); });
+    expect(await t.mutation(internal.plans.remind, {})).toBe(0);
+    await setRow(t, { phase: "CUT" });
+    expect(await t.mutation(internal.plans.remind, {})).toBe(1);
+    expect((await as.query(api.notifications.inbox, {}))!.items[0]).toMatchObject({ title: "DCA changes this week, NSE Kenya", body: "Now sell: SCOM" });
+    expect(await t.mutation(internal.plans.remind, {})).toBe(0);
+  });
+
+  test("changing the weekly amount leaves past weeks alone", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row()); });
+    await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 100 });
+    vi.setSystemTime(MON + 2 * WEEK);
+    await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 10 });
+    expect((await as.query(api.plans.mine, { now: Date.now() }))![0].putIn).toBe(210);
+  });
+
+  test("a DCA signal never shows another model's validation", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await t.mutation(internal.ingest.readiness, { items: [{ market: "us", stage: "x", percent: 100, decision: "pass", criteria: "", tracks: [], notes: [] }] });
+    const now = Math.floor(Date.now() / 1000);
+    const sig = (externalId: string, strategy: string) => ({
+      externalId, market: "us" as const, symbol: "AAPL", side: "sell" as const, action: "SELL", strategy, entry: 1, confidence: 50,
+      holdMinutes: 60, holdLabel: "x", validFrom: now, validUntil: now + 9999, currency: "USD", analytics: {},
+    });
+    await t.mutation(internal.ingest.signals, { source: "cycle", items: [sig("a", "DCA cycle")] });
+    await t.mutation(internal.ingest.signals, { source: "stock-ai", items: [sig("b", "Swing 5d")] });
+    const board = (await as.query(api.signals.board, { market: "us", horizon: "all" }))!;
+    expect(board.find((s) => s.strategy === "DCA cycle")).toMatchObject({ validated: false, readinessPercent: 0 });
+    expect(board.find((s) => s.strategy === "Swing 5d")).toMatchObject({ validated: true });
   });
 
   test("old prices give no order", async () => {
@@ -99,23 +314,25 @@ describe("plans", () => {
     const id = await a.as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 50 });
     expect(await b.as.query(api.plans.mine, { now: Date.now() })).toEqual([]);
     await expect(b.as.mutation(api.plans.remove, { id })).rejects.toThrow("isn't yours");
-    await expect(b.as.mutation(api.plans.record, { id, saved: 1, bought: 0, sold: 0, price: 1, fee: 0 })).rejects.toThrow("isn't yours");
+    await expect(b.as.mutation(api.plans.record, { id, kind: "skip", money: 0, units: 0 })).rejects.toThrow("isn't yours");
     expect(await t.query(api.plans.mine, { now: Date.now() })).toBeNull();
   });
 
   test("Monday reminder lists only what is still to do", async () => {
     const t = convexTest(schema, modules);
     const { as } = await user(t, "ephraimlichuma.w@gmail.com");
-    await user(t, "b@example.com");
+    const other = await user(t, "b@example.com");
     await t.run(async (ctx) => {
       await ctx.db.insert("cycle", row());
       await ctx.db.insert("cycle", row({ key: "nse:SCOM", market: "nse", symbol: "SCOM", name: "Safaricom", currency: "KES", price: 20, phase: "AVOID" }));
     });
     const btc = await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 50, startCash: 100 });
     await as.mutation(api.plans.save, { key: "nse:SCOM", weekly: 1000 });
-    expect(await t.mutation(internal.plans.remind, {})).toBe(1);
+    expect(await t.mutation(internal.plans.remind, {})).toBe(2);
     expect((await as.query(api.notifications.inbox, {}))!.items[0].body).toBe("BTC: buy USDT 60.00\nSCOM: buy nothing, keep the cash");
-    await as.mutation(api.plans.record, { id: btc, saved: 50, bought: 60, sold: 0, price: 50_000, fee: 0 });
+    // Someone without a plan gets the coins' phases instead.
+    expect((await other.as.query(api.notifications.inbox, {}))!.items[0].body).toBe("Bitcoin: Strategic DCA buys\nEthereum: no signal\nSolana: no signal\nAave: no signal");
+    await as.mutation(api.plans.record, { id: btc, kind: "buy", money: 60, units: 0.0012 });
     await t.mutation(internal.plans.remind, {});
     expect((await as.query(api.notifications.inbox, {}))!.items.map((i) => i.body)).toContain("SCOM: buy nothing, keep the cash");
   });

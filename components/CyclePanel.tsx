@@ -79,6 +79,7 @@ function CoinCard({ c, active, onPick }: { c: Coin; active: boolean; onPick: () 
       ) : (
         <p className="mt-1 text-sm text-muted">{c.problem ?? "Waiting for the first reading."}</p>
       )}
+      {ph && !c.problem && c.note && <p className="mt-2 text-xs text-brass">{c.note}</p>}
       {ph && c.problem && <p className="mt-2 text-xs text-sell">{c.problem}</p>}
     </button>
   );
@@ -214,7 +215,7 @@ function Backtest() {
     <div className="min-w-0">
       <h3 className="font-semibold">Backtest, 2022 to 2026</h3>
       <p className="mt-1 text-sm text-muted">
-        What each 1.00 saved weekly became, after 0.2% costs per trade.
+        What each 1.00 saved weekly became, after 0.2% costs per trade. Averaged over all seven weekdays, because the day you buy on changes the result; the range is in brackets.
       </p>
       <div className="scrollbar-thin mt-2 overflow-x-auto">
         <table className="num w-full text-xs sm:text-sm">
@@ -233,7 +234,7 @@ function Backtest() {
               return (
                 <tr key={c.id} className="border-t border-line/60 text-right">
                   <td className="py-2 pr-2 text-left">{short(c.symbol)}</td>
-                  <td className="px-2 py-2 font-semibold">{t.plan.toFixed(2)}</td>
+                  <td className="px-2 py-2"><b>{t.plan.toFixed(2)}</b> <span className="whitespace-nowrap text-muted">({t.planLow.toFixed(2)}–{t.planHigh.toFixed(2)})</span></td>
                   <td className="px-2 py-2">{t.dca.toFixed(2)}</td>
                   <td className="px-2 py-2">{t.mix.toFixed(2)}</td>
                   <td className="py-2 pl-2">{pct(t.planDrop)} vs {pct(t.dcaDrop)}</td>
@@ -245,8 +246,8 @@ function Backtest() {
       </div>
       <p className="mt-2 text-sm text-muted">
         On {backtest.wide.coins} other coins the plan averaged {backtest.wide.plan.toFixed(2)}, buying every week {backtest.wide.dca.toFixed(2)}, and the same cash share with no timing{" "}
-        {backtest.wide.mix.toFixed(2)}. So expect smaller falls from holding cash, not better timing: the strong results above may be luck. In long bull runs the plan can earn far less than
-        buying every week. Going short lost money on all four coins, so &ldquo;sell&rdquo; and &ldquo;stay out&rdquo; mean be in cash.
+        {backtest.wide.mix.toFixed(2)}. So expect smaller falls from holding cash, not better timing: the strong results above may be luck. Before 2022, in mostly rising markets, the plan averaged
+        {" "}{backtest.wide.before.plan.toFixed(2)} against {backtest.wide.before.dca.toFixed(2)} for buying every week. Going short lost money on all four coins, so &ldquo;sell&rdquo; and &ldquo;stay out&rdquo; mean be in cash.
       </p>
     </div>
   );

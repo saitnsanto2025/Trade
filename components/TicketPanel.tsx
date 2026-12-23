@@ -150,7 +150,7 @@ export function TicketPanel({
           }`}
           title={s.validated ? "This market passed validation" : "This market has not passed validation yet"}
         >
-          {s.validated ? "Validated" : `Paper, ${fmtNum(s.readinessPercent, 0)}% validated`}
+          {dca ? "Paper" : s.validated ? "Validated" : `Paper, ${fmtNum(s.readinessPercent, 0)}% validated`}
         </span>
       </div>
 

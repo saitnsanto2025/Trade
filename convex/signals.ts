@@ -35,8 +35,9 @@ function shape(s: Doc<"signals">, inst: Doc<"instruments"> | null, ready: Doc<"r
     updatedAt: s.updatedAt,
     lastPrice: inst?.lastPrice ?? null,
     lastTime: inst?.lastTime ?? null,
-    validated: ready?.decision === "pass",
-    readinessPercent: ready?.percent ?? 0,
+    // A market's validation belongs to its bot's model. The DCA cycle never inherits it.
+    validated: s.strategy !== STRATEGY && ready?.decision === "pass",
+    readinessPercent: s.strategy === STRATEGY ? 0 : (ready?.percent ?? 0),
   };
 }
 

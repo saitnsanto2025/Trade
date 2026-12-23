@@ -146,6 +146,20 @@ describe("live crypto refresh", () => {
     expect(btc.indicators.find((i) => i.key === "mvrvz")!.rank).toBeDefined();
   }, 60_000);
 
+  test("losing on-chain data holds the last full reading, then says it is missing", async () => {
+    fakeFeeds();
+    const t = convexTest(schema, modules);
+    const as = await boss(t);
+    await t.action(internal.cycle.refreshCrypto, {});
+    fakeFeeds({ chainUntil: 0 });
+    expect((await t.action(internal.cycle.refreshCrypto, {})).failed).toEqual(["BTCUSDT", "ETHUSDT", "AAVEUSDT"]); // Bitcoin's second source has only part of it
+    const get = async () => (await as.query(api.cycle.crypto, {}))!.coins[1];
+    expect((await get()).problem).toContain("on-chain data is missing");
+    await t.run(async (ctx) => { for (const c of await ctx.db.query("cycle").collect()) await ctx.db.patch(c._id, { asOf: today - 6 * DAY }); });
+    expect((await t.action(internal.cycle.refreshCrypto, {})).failed).toEqual([]);
+    expect((await get()).note).toContain("Some on-chain data is missing");
+  }, 60_000);
+
   test("one coin failing keeps its last reading and leaves the others alone", async () => {
     fakeFeeds();
     const t = convexTest(schema, modules);
@@ -199,6 +213,12 @@ describe("US and NSE", () => {
     const us = (await as.query(api.signals.board, { market: "us", horizon: "all" }))!;
     expect(us.find((s) => s.symbol === "MSFT")).toMatchObject({ action: "WAIT", side: "neutral" });
     expect(us.find((s) => s.symbol === "MSFT")!.analytics.reasons![0]).toContain("Prices stopped on");
+
+    // Nothing new has arrived, so nothing is recalculated.
+    expect(await t.action(internal.cycle.refreshStocks, {})).toBe(0);
+    expect((await as.query(api.signals.board, { market: "us", horizon: "all" }))!).toHaveLength(3);
+    const touch = () => t.run(async (ctx) => { for (const i of await ctx.db.query("instruments").collect()) await ctx.db.patch(i._id, { updatedAt: Date.now() + 1000 }); });
+    await touch();
 
     // Prices resume, stop, then resume: the same phase comes back, not a dead row.
     const before = us.find((s) => s.symbol === "AAPL")!;

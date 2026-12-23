@@ -1,10 +1,11 @@
 import { v } from "convex/values";
 import type { Phase } from "../lib/cycle/engine";
-import { replay, weekOf, weekOrder } from "../lib/cycle/myplan";
+import { replay, weeklyAt, weekOf, weekOrder, type Entry } from "../lib/cycle/myplan";
+import { COINS, PHASES } from "../lib/cycle/assets";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { approvedProfile, requireApproved } from "./lib/access";
-import { deliverTo } from "./notifications";
+import { DEFAULT_PREFS, deliverTo } from "./notifications";
 
 /* Each person's own weekly DCA plan. Records only: nothing here places a trade. */
 
@@ -18,16 +19,29 @@ const amount = (x: number, name: string) => {
 };
 
 async function entriesOf(ctx: QueryCtx, planId: Id<"dcaPlans">) {
-  return await ctx.db.query("dcaEntries").withIndex("by_plan_week", (q) => q.eq("planId", planId)).collect();
+  return await ctx.db.query("dcaEntries").withIndex("by_plan_at", (q) => q.eq("planId", planId)).collect();
 }
 const cycleRow = (ctx: QueryCtx, key: string) =>
   ctx.db.query("cycle").withIndex("by_key", (q) => q.eq("key", key)).unique();
 
 /** The live signal, or why there isn't a usable one. Old prices never produce an order. */
 function live(c: Doc<"cycle"> | null, now: number) {
-  if (!c?.phase || !c.price || !c.asOf) return { phase: null, price: c?.price ?? null, problem: c?.problem ?? "No signal yet." };
-  if (now - c.asOf > (STALE_DAYS[c.market] + 1) * DAY) return { phase: null, price: c.price, problem: "Prices are out of date, so there is no order this week." };
-  return { phase: c.phase as Phase, price: c.price, problem: null };
+  if (!c?.phase || !c.price || !c.asOf) return { phase: null, price: c?.price ?? null, cutDue: false, warning: null, problem: c?.problem ?? "No signal yet." };
+  if (now - c.asOf > (STALE_DAYS[c.market] + 1) * DAY) return { phase: null, price: c.price, cutDue: false, warning: null, problem: "Prices are out of date, so there is no order this week." };
+  return { phase: c.phase as Phase, price: c.price, cutDue: c.cutSince !== undefined, warning: c.problem ?? c.note ?? null, problem: null };
+}
+
+/** Where a plan stands now, and this week's order if nothing is recorded yet. */
+async function standing(ctx: QueryCtx, plan: Doc<"dcaPlans">, now: number) {
+  const entries = await entriesOf(ctx, plan._id);
+  const l = live(await cycleRow(ctx, plan.key), now);
+  const s = replay(plan, entries as Entry[], now);
+  const week = weekOf(now);
+  const weekly = weeklyAt(plan, week);
+  const recorded = entries.filter((e) => e.at >= week && e.kind !== "fix" && e.kind !== "split");
+  // Until a split is confirmed, the count and the price are on different scales.
+  const order = l.phase && l.price && !plan.split ? weekOrder(l.phase, l.cutDue, s, weekly, l.price) : null;
+  return { entries, l, s, weekly, recorded, order };
 }
 
 export const mine = query({
@@ -35,22 +49,20 @@ export const mine = query({
   handler: async (ctx, { now }) => {
     const p = await approvedProfile(ctx);
     if (!p) return null;
-    const week = weekOf(now);
     const plans = await ctx.db.query("dcaPlans").withIndex("by_user_key", (q) => q.eq("userId", p.userId)).collect();
     const out = [];
     for (const plan of plans) {
-      const entries = await entriesOf(ctx, plan._id);
-      const c = await cycleRow(ctx, plan.key);
-      const l = live(c, now);
-      const s = replay({ cash: plan.startCash, units: plan.startUnits, price: plan.startPrice }, entries);
-      const done = entries.find((e) => e.week === week);
+      const { entries, l, s, weekly, recorded, order } = await standing(ctx, plan, now);
+      const sum = (k: "buy" | "sell") => recorded.filter((e) => e.kind === k).reduce((a, e) => a + e.money, 0);
       out.push({
         id: plan._id, key: plan.key, market: plan.market, symbol: plan.symbol, name: plan.name, currency: plan.currency,
-        weekly: plan.weekly, phase: l.phase, price: l.price, problem: l.problem, ...s,
-        order: l.phase && l.price && !done ? weekOrder(l.phase, s, plan.weekly, l.price) : null,
-        done: done ? { bought: done.bought, sold: done.sold } : null,
-        entries: entries.slice(-12).reverse().map((e) => ({ id: e._id, week: e.week, saved: e.saved, bought: e.bought, sold: e.sold, price: e.price, fee: e.fee })),
-        weeks: entries.length,
+        weekly, phase: l.phase, price: l.price, problem: l.problem, warning: l.warning, split: plan.split ?? null, ...s,
+        order: recorded.length ? null : order,
+        done: recorded.length ? { bought: sum("buy"), sold: sum("sell") } : null,
+        // The test trades once a week, so a turn after this week's order waits for Monday.
+        sellNext: recorded.length > 0 && !!order?.all,
+        entries: entries.slice(-15).reverse().map((e) => ({ id: e._id, kind: e.kind, at: e.at, money: e.money, units: e.units })),
+        records: entries.length,
       });
     }
     return out;
@@ -76,9 +88,11 @@ export const save = mutation({
   handler: async (ctx, a) => {
     const p = await requireApproved(ctx);
     amount(a.weekly, "The weekly amount");
+    const week = weekOf(Date.now());
     const old = await ctx.db.query("dcaPlans").withIndex("by_user_key", (q) => q.eq("userId", p.userId).eq("key", a.key)).unique();
     if (old) {
-      await ctx.db.patch(old._id, { weekly: a.weekly });
+      // Past weeks keep the amount they had.
+      await ctx.db.patch(old._id, { rates: [...old.rates.filter((r) => r.week < week), { week, weekly: a.weekly }] });
       return old._id;
     }
     const all = await ctx.db.query("dcaPlans").withIndex("by_user_key", (q) => q.eq("userId", p.userId)).collect();
@@ -87,8 +101,8 @@ export const save = mutation({
     if (!c?.price) throw new Error("There is no price for that yet.");
     return await ctx.db.insert("dcaPlans", {
       userId: p.userId, key: c.key, market: c.market, symbol: c.symbol, name: c.name, currency: c.currency,
-      weekly: a.weekly, startCash: amount(a.startCash ?? 0, "Cash"), startUnits: amount(a.startUnits ?? 0, "What you own"),
-      startPrice: c.price, createdAt: Date.now(),
+      startWeek: week, startCash: amount(a.startCash ?? 0, "Cash"), startUnits: amount(a.startUnits ?? 0, "What you own"),
+      startPrice: c.price, rates: [{ week, weekly: a.weekly }], prices: [{ week, price: c.price }], anchor: { t: c.asOf ?? 0, price: c.price },
     });
   },
 });
@@ -100,20 +114,39 @@ async function own(ctx: MutationCtx, id: Id<"dcaPlans">) {
   return plan;
 }
 
-/** Records what was really done this week. Zero bought and sold means "saved it". */
+/**
+ * Records what was really done. `money` is the full amount paid or received,
+ * fees included, and `units` what arrived or left. "fix" sets the true cash
+ * and units instead.
+ */
 export const record = mutation({
-  args: { id: v.id("dcaPlans"), saved: v.number(), bought: v.number(), sold: v.number(), price: v.number(), fee: v.number() },
-  handler: async (ctx, { id, ...e }) => {
+  args: {
+    id: v.id("dcaPlans"),
+    kind: v.union(v.literal("buy"), v.literal("sell"), v.literal("skip"), v.literal("fix"), v.literal("split")),
+    money: v.number(),
+    units: v.number(),
+  },
+  handler: async (ctx, { id, kind, money, units }) => {
     const plan = await own(ctx, id);
-    amount(e.saved, "The saving"); amount(e.bought, "The amount bought"); amount(e.sold, "The amount sold"); amount(e.fee, "The fee");
-    if (!(e.price > 0) || !Number.isFinite(e.price)) throw new Error("Enter the price you got.");
-    const week = weekOf(Date.now());
-    const entries = await entriesOf(ctx, id);
-    if (entries.some((x) => x.week === week)) throw new Error("This week is already recorded. Undo it first to change it.");
-    const s = replay({ cash: plan.startCash, units: plan.startUnits, price: plan.startPrice }, entries);
-    if (e.bought + e.fee > s.cash + e.saved + e.sold + 0.01) throw new Error("That is more than this plan's cash.");
-    if (e.sold > s.units * e.price * 1.0001 + 0.01) throw new Error("That is more than you own.");
-    await ctx.db.insert("dcaEntries", { planId: id, week, ...e });
+    amount(money, "The amount"); amount(units, "The number of units");
+    if (kind === "buy" && !(money > 0 && units > 0)) throw new Error("Enter what you paid and how much you got.");
+    if (kind === "sell") {
+      if (!(units > 0)) throw new Error("Enter how much you sold.");
+      const s = replay(plan, (await entriesOf(ctx, id)) as Entry[], Date.now());
+      if (units > s.units * 1.000001) throw new Error(`This plan holds ${s.units}. If you own more, correct your balances first.`);
+    }
+    const c = await cycleRow(ctx, plan.key);
+    if (kind === "split") {
+      if (!(units > 0) || units > 1000) throw new Error("Enter how many shares you own now.");
+      // The price is on the new scale from here.
+      await ctx.db.patch(id, { split: undefined, anchor: { t: c?.asOf ?? plan.anchor.t, price: c?.price ?? plan.anchor.price } });
+      if (units === 1) return; // "it didn't split"
+    }
+    if (kind === "fix" && plan.split) {
+      const s = replay(plan, (await entriesOf(ctx, id)) as Entry[], Date.now());
+      if (units !== s.units) throw new Error("First answer whether it split, then correct your balances.");
+    }
+    await ctx.db.insert("dcaEntries", { planId: id, kind, price: kind === "fix" ? c?.price : undefined, at: Date.now(), money: kind === "skip" ? 0 : money, units: kind === "skip" ? 0 : units });
   },
 });
 
@@ -122,8 +155,11 @@ export const undo = mutation({
   args: { id: v.id("dcaPlans") },
   handler: async (ctx, { id }) => {
     await own(ctx, id);
-    const last = await ctx.db.query("dcaEntries").withIndex("by_plan_week", (q) => q.eq("planId", id)).order("desc").first();
-    if (last) await ctx.db.delete(last._id);
+    const last = await ctx.db.query("dcaEntries").withIndex("by_plan_at", (q) => q.eq("planId", id)).order("desc").first();
+    if (!last) return;
+    await ctx.db.delete(last._id);
+    // Prices are already on the new scale, so the question is open again.
+    if (last.kind === "split") await ctx.db.patch(id, { split: last.units });
   },
 });
 
@@ -136,35 +172,94 @@ export const remove = mutation({
   },
 });
 
-const money = (x: number, c: string) => `${c} ${x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const anchors = internalQuery({
+  args: {},
+  handler: async (ctx) =>
+    (await ctx.db.query("dcaPlans").collect()).filter((p) => p.market !== "crypto" && !p.split).map((p) => ({ id: p._id, key: p.key, ...p.anchor })),
+});
 
-/** Monday reminder: one message per person with this week's amounts. */
+export const foundSplits = internalMutation({
+  args: { splits: v.array(v.object({ id: v.id("dcaPlans"), factor: v.number() })) },
+  handler: async (ctx, { splits }) => {
+    for (const x of splits) if (await ctx.db.get(x.id)) await ctx.db.patch(x.id, { split: x.factor });
+  },
+});
+
+const money = (x: number, c: string) => `${c} ${x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const list = (lines: string[]) => [...lines.slice(0, 8), ...(lines.length > 8 ? [`and ${lines.length - 8} more`] : [])].join("\n");
+
+/**
+ * Monday morning: notes each plan's price for the week, then sends one message
+ * per person. People with plans get their amounts; everyone else who follows
+ * crypto gets the four coins' phases. DCA news comes only here, because the
+ * tested plan acts once a week.
+ */
 export const remind = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
     const week = weekOf(now);
-    const byUser = new Map<Id<"users">, Doc<"dcaPlans">[]>();
-    for (const p of await ctx.db.query("dcaPlans").collect()) byUser.set(p.userId, [...(byUser.get(p.userId) ?? []), p]);
-    let sent = 0;
-    for (const [userId, plans] of byUser) {
-      const lines: string[] = [];
-      for (const plan of plans) {
-        const entries = await entriesOf(ctx, plan._id);
-        if (entries.some((e) => e.week === week)) continue;
-        const l = live(await cycleRow(ctx, plan.key), now);
-        const name = plan.symbol.replace("USDT", "");
-        if (!l.phase || !l.price) { lines.push(`${name}: no signal, keep the cash`); continue; }
-        const s = replay({ cash: plan.startCash, units: plan.startUnits, price: plan.startPrice }, entries);
-        const o = weekOrder(l.phase, s, plan.weekly, l.price);
-        lines.push(o.sell > 0 ? `${name}: sell ${money(o.sell, plan.currency)}` : o.buy > 0 ? `${name}: buy ${money(o.buy, plan.currency)}` : `${name}: buy nothing, keep the cash`);
+    const byUser = new Map<Id<"users">, { rank: number; text: string }[]>();
+    for (let plan of await ctx.db.query("dcaPlans").collect()) {
+      const c = await cycleRow(ctx, plan.key);
+      if (c?.price && !plan.prices.some((x) => x.week === week)) {
+        const prices = [...plan.prices, { week, price: c.price }];
+        // While a jump is unexplained there is no phase; keep the old price to compare with.
+        const anchor = plan.split || !c.asOf || !c.phase ? plan.anchor : { t: c.asOf, price: c.price };
+        await ctx.db.patch(plan._id, { prices, anchor });
+        plan = { ...plan, prices, anchor };
       }
-      if (!lines.length) continue;
-      const shown = lines.slice(0, 8);
-      if (lines.length > 8) shown.push(`and ${lines.length - 8} more`);
-      sent += await deliverTo(ctx, userId, {
-        kind: "signal", market: plans[0].market, tone: "neutral", title: "Your DCA plan this week", body: shown.join("\n"),
+      const { order: o, recorded, l } = await standing(ctx, plan, now);
+      const lines = byUser.get(plan.userId) ?? [];
+      byUser.set(plan.userId, lines);
+      if (recorded.length) continue;
+      const name = plan.symbol.replace("USDT", "");
+      // Sales first: a long list is cut short.
+      const rank = o?.all ? 0 : plan.split ? 1 : o && o.sell > 0 ? 2 : o && o.buy > 0 ? 3 : 4;
+      lines.push({ rank, text:
+        (plan.split ? `${name}: it may have split. Open the app and confirm what you own`
+          : !o ? `${name}: no signal, keep the cash`
+          : o.all ? `${name}: sell everything, about ${money(o.sell, plan.currency)}`
+            : o.sell > 0 ? `${name}: sell ${money(o.sell, plan.currency)}`
+              : o.buy > 0 ? `${name}: buy ${money(o.buy, plan.currency)}` : `${name}: buy nothing, keep the cash`) + (l.warning && !plan.split ? " (some data is missing, check the app)" : ""),
       });
+    }
+    const coins: string[] = [];
+    for (const c of COINS) {
+      const r = await cycleRow(ctx, `crypto:${c.symbol}`);
+      const l = live(r, now);
+      coins.push(`${c.name}: ${l.phase ? PHASES[l.phase].name : "no signal"}`);
+    }
+    // Stocks whose action changed since last Monday, for people who follow that market.
+    const changes: { market: "us" | "nse"; title: string; body: string }[] = [];
+    for (const market of ["us", "nse"] as const) {
+      const now2: Record<string, string[]> = {};
+      for (const r of await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", market)).collect()) {
+        const l = live(r, now);
+        if (!l.phase) continue;
+        const action = PHASES[l.phase].action;
+        if (r.monday && r.monday !== action) (now2[action] ??= []).push(r.symbol);
+        if (r.monday !== action) await ctx.db.patch(r._id, { monday: action });
+      }
+      const words = { BUY: "Now buy", SELL: "Now sell", AVOID: "Now stay out" } as Record<string, string>;
+      const lines = Object.entries(now2).map(([a, x]) => `${words[a] ?? a}: ${x.slice(0, 12).join(", ")}${x.length > 12 ? ` and ${x.length - 12} more` : ""}`);
+      if (lines.length) changes.push({ market, title: `DCA changes this week, ${market === "us" ? "US stocks" : "NSE Kenya"}`, body: lines.join("\n") });
+    }
+    const prefs = await ctx.db.query("alertPrefs").collect();
+    let sent = 0;
+    for (const prof of await ctx.db.query("profiles").collect()) {
+      const lines = byUser.get(prof.userId);
+      const pr = prefs.find((r) => r.userId === prof.userId) ?? DEFAULT_PREFS;
+      for (const c of changes) {
+        if (pr.newSignals && pr.markets.includes(c.market)) sent += await deliverTo(ctx, prof.userId, { kind: "signal", tone: "neutral", ...c });
+      }
+      if (lines) {
+        // Someone keeping a plan asked for this, whatever markets they follow.
+        if (lines.length) sent += await deliverTo(ctx, prof.userId, { kind: "signal", market: "crypto", tone: "neutral", title: "Your DCA plan this week", body: list(lines.sort((a, b) => a.rank - b.rank).map((x) => x.text)) });
+        continue;
+      }
+      if (!pr.newSignals || !pr.markets.includes("crypto")) continue;
+      sent += await deliverTo(ctx, prof.userId, { kind: "signal", market: "crypto", tone: "neutral", title: "DCA phases this week", body: list(coins) });
     }
     return sent;
   },
