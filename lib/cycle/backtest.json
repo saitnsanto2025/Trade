@@ -1,34 +1,34 @@
 {
- "generated": "2026-12-23",
+ "generated": "2026-12-26",
  "costPerTrade": 0.002,
  "test": {
   "btc": {
    "from": "2022-01-01",
-   "to": "2026-12-19",
-   "plan": 1.4,
-   "planLow": 1.306,
-   "planHigh": 1.533,
-   "planDrop": 0.343,
-   "dca": 1.095,
+   "to": "2026-05-24",
+   "plan": 1.686,
+   "planLow": 1.475,
+   "planHigh": 1.958,
+   "planDrop": 0.362,
+   "dca": 1.867,
    "dcaDrop": 0.668,
-   "mix": 1.087,
-   "mixDrop": 0.407,
-   "invested": 0.511,
-   "short": 0.878
+   "mix": 1.388,
+   "mixDrop": 0.396,
+   "invested": 0.494,
+   "short": 0.692
   },
   "eth": {
    "from": "2022-01-01",
-   "to": "2026-12-19",
-   "plan": 1.906,
-   "planLow": 1.665,
-   "planHigh": 2.216,
-   "planDrop": 0.443,
-   "dca": 0.724,
-   "dcaDrop": 0.733,
-   "mix": 0.978,
-   "mixDrop": 0.4,
-   "invested": 0.431,
-   "short": 0.323
+   "to": "2026-05-24",
+   "plan": 1.882,
+   "planLow": 1.763,
+   "planHigh": 2.051,
+   "planDrop": 0.437,
+   "dca": 0.967,
+   "dcaDrop": 0.731,
+   "mix": 1.094,
+   "mixDrop": 0.408,
+   "invested": 0.441,
+   "short": 0.551
   },
   "sol": {
    "from": "2022-01-01",
@@ -46,67 +46,67 @@
   },
   "aave": {
    "from": "2022-01-01",
-   "to": "2026-12-19",
-   "plan": 1.755,
-   "planLow": 1.014,
-   "planHigh": 2.362,
-   "planDrop": 0.656,
-   "dca": 0.91,
-   "dcaDrop": 0.841,
-   "mix": 1.194,
-   "mixDrop": 0.511,
-   "invested": 0.436,
-   "short": 0.209
+   "to": "2026-05-24",
+   "plan": 1.376,
+   "planLow": 0.954,
+   "planHigh": 1.719,
+   "planDrop": 0.708,
+   "dca": 0.812,
+   "dcaDrop": 0.807,
+   "mix": 1.098,
+   "mixDrop": 0.48,
+   "invested": 0.459,
+   "short": 0.33
   }
  },
  "training": {
   "btc1": {
    "from": "2013-01-01",
    "to": "2017-12-31",
-   "plan": 8.959,
-   "planLow": 3.608,
-   "planHigh": 19.188,
+   "plan": 13.246,
+   "planLow": 5.201,
+   "planHigh": 24.925,
    "planDrop": 0.632,
-   "dca": 65.552,
+   "dca": 66.532,
    "dcaDrop": 0.845,
-   "mix": 10.611,
-   "mixDrop": 0.591,
-   "invested": 0.541,
-   "short": 0
+   "mix": 12.869,
+   "mixDrop": 0.623,
+   "invested": 0.584,
+   "short": 0.001
   },
   "btc2": {
    "from": "2018-01-01",
    "to": "2021-12-31",
-   "plan": 5.507,
-   "planLow": 3.699,
-   "planHigh": 7.107,
-   "planDrop": 0.47,
-   "dca": 4.939,
-   "dcaDrop": 0.81,
-   "mix": 2.402,
-   "mixDrop": 0.512,
-   "invested": 0.485,
-   "short": 0.302
+   "plan": 5.538,
+   "planLow": 3.831,
+   "planHigh": 7.165,
+   "planDrop": 0.465,
+   "dca": 4.961,
+   "dcaDrop": 0.812,
+   "mix": 2.41,
+   "mixDrop": 0.517,
+   "invested": 0.486,
+   "short": 0.279
   },
   "eth": {
    "from": "2017-01-01",
    "to": "2021-12-31",
-   "plan": 18.353,
-   "planLow": 14.271,
-   "planHigh": 26.974,
-   "planDrop": 0.807,
-   "dca": 26.089,
+   "plan": 16.688,
+   "planLow": 7.554,
+   "planHigh": 36.326,
+   "planDrop": 0.854,
+   "dca": 26.172,
    "dcaDrop": 0.94,
-   "mix": 10.073,
-   "mixDrop": 0.81,
-   "invested": 0.641,
-   "short": 0.002
+   "mix": 11.059,
+   "mixDrop": 0.827,
+   "invested": 0.671,
+   "short": 0.003
   }
  },
  "starts": {
   "btc": {
    "starts": 36,
-   "higherReturn": 36,
+   "higherReturn": 22,
    "smallerDrop": 36
   },
   "eth": {
@@ -127,48 +127,48 @@
  },
  "priceOnly": {
   "btc": {
-   "plan": 1.404,
-   "planDrop": 0.286
+   "plan": 1.614,
+   "planDrop": 0.289
   },
   "eth": {
-   "plan": 1.959,
-   "planDrop": 0.448
+   "plan": 1.888,
+   "planDrop": 0.444
   },
   "sol": {
    "plan": 1.324,
    "planDrop": 0.485
   },
   "aave": {
-   "plan": 1.572,
-   "planDrop": 0.546
+   "plan": 1.169,
+   "planDrop": 0.553
   }
  },
  "doubleCost": {
-  "btc": 1.367,
-  "eth": 1.853,
+  "btc": 1.651,
+  "eth": 1.837,
   "sol": 1.286,
-  "aave": 1.715
+  "aave": 1.349
  },
  "wide": {
-  "coins": 27,
-  "plan": 0.98,
-  "dca": 0.773,
-  "mix": 0.986,
-  "planDrop": 0.508,
-  "dcaDrop": 0.789,
-  "mixDrop": 0.407,
-  "beatDca": 22,
-  "beatMix": 15,
+  "coins": 42,
+  "plan": 0.931,
+  "dca": 0.628,
+  "mix": 0.907,
+  "planDrop": 0.553,
+  "dcaDrop": 0.826,
+  "mixDrop": 0.464,
+  "beatDca": 37,
+  "beatMix": 30,
   "before": {
-   "coins": 21,
-   "plan": 2.687,
-   "dca": 4.891,
-   "mix": 2.479,
-   "planDrop": 0.576,
-   "dcaDrop": 0.789,
-   "mixDrop": 0.444,
-   "beatDca": 1,
-   "beatMix": 8
+   "coins": 33,
+   "plan": 2.535,
+   "dca": 4.261,
+   "mix": 2.453,
+   "planDrop": 0.594,
+   "dcaDrop": 0.802,
+   "mixDrop": 0.464,
+   "beatDca": 5,
+   "beatMix": 15
   }
  }
 }

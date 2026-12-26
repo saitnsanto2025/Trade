@@ -186,6 +186,8 @@ export default defineSchema({
     rules: v.optional(v.number()), // engine version that produced this row
     test: v.optional(v.object({ from: v.number(), plan: v.number(), weekly: v.number(), mix: v.number(), planDrop: v.number(), weeklyDrop: v.number() })), // stocks: backtest on stored prices
     history: v.optional(v.array(v.object({ t: v.number(), c: v.number(), p: v.string() }))), // coins: last year, by day
+    ratios: v.optional(v.object({ days: v.number(), sharpe: v.number(), sortino: v.number(), omega: v.number(), omegaTrim: v.number() })), // coins: return for risk
+    peak: v.optional(v.object({ price: v.number(), t: v.number() })), // coins: highest daily close
     updatedAt: v.number(),
   })
     .index("by_key", ["key"])

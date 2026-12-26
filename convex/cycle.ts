@@ -2,7 +2,8 @@ import { v } from "convex/values";
 import { COINS, tracked, INDICATORS, MANUAL, SCALE, scaleScore } from "../lib/cycle/assets";
 import { analyse, RULES_VERSION, type IndicatorKey, type Series } from "../lib/cycle/engine";
 import { PLAN, simulate } from "../lib/cycle/simulate";
-import { adjustNse, cutSince, phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
+import { peak, ratios, type Ratios } from "../lib/cycle/ratios";
+import { adjustNse, cutSince, highLine, phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
 import { assemble, blockchainChart, DAY, onChain, prices, type Chain } from "../lib/cycle/sources";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -28,6 +29,7 @@ type Row = {
   phase?: string; score?: number; up?: boolean; since: number; price?: number; asOf?: number; problem?: string;
   indicators: { key: string; value?: number; rank?: number }[]; sources: string[];
   startedAt: number; live?: { weeks: number; plan: number; plain: number };
+  ratios?: Ratios; peak?: { price: number; t: number };
   cutSince?: number; note?: string; rules?: number; test?: Snapshot["test"]; history?: { t: number; c: number; p: string }[];
 };
 
@@ -53,6 +55,8 @@ const rowArg = v.object({
   rules: v.optional(v.number()),
   test: v.optional(v.object({ from: v.number(), plan: v.number(), weekly: v.number(), mix: v.number(), planDrop: v.number(), weeklyDrop: v.number() })),
   history: v.optional(v.array(v.object({ t: v.number(), c: v.number(), p: v.string() }))),
+  ratios: v.optional(v.object({ days: v.number(), sharpe: v.number(), sortino: v.number(), omega: v.number(), omegaTrim: v.number() })),
+  peak: v.optional(v.object({ price: v.number(), t: v.number() })),
 });
 
 function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
@@ -149,9 +153,15 @@ export const refreshCrypto = internalAction({
           throw new Error("on-chain data is missing, so this is the last complete reading");
         }
         const note = coin.id !== "sol" && !hasChain ? "Some on-chain data is missing today, so this reading may differ from usual." : undefined;
+        const top = peak(s.t, s.close);
+        const nupl = indicators.find((x) => x.key === "nupl" && x.rank != null)?.value;
+        const context = [
+          ...(top ? [highLine(s.close[n - 1], top)] : []),
+          ...(nupl != null ? [`Unrealised profit (NUPL) is ${Math.round(nupl * 100)}% of market value. It counts three times in the score`] : []),
+        ];
         const used = indicators.filter((x) => x.rank != null).length;
         rows.push(toRow(snap, startedAt, {
-          indicators, sources, note,
+          indicators, sources, note, ratios: ratios(s.close), peak: top,
           history: s.t.slice(-365).flatMap((t, i) => {
             const j = n - Math.min(365, n) + i;
             const phase = days[j].phase;
@@ -159,7 +169,7 @@ export const refreshCrypto = internalAction({
           }),
           live: { weeks: Math.floor((s.t[n - 1] - startedAt) / (7 * DAY)), plan: plan.multiple, plain: plain.multiple },
         }));
-        signals.push(toSignal(snap, now, [`${used} indicators from your valuation sheet used`, ...(note ? [note] : [])])!);
+        signals.push(toSignal(snap, now, [`${used} indicators from your valuation sheet used`, ...context, ...(note ? [note] : [])])!);
         const send = bars.slice(prior.has(key) ? -10 : -900);
         for (let i = 0; i < send.length; i += 300) {
           await ctx.runMutation(internal.ingest.candles, {

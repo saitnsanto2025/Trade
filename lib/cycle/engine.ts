@@ -37,10 +37,11 @@ export type Params = {
   dcaTo: number;
   manageTo: number;
   sell: number; // score at or above this is the profit-taking zone
+  nupl: number; // how many times NUPL counts in the score; every other indicator counts once
 };
 
 /** Raise this when a rule changes: live tracking then starts again. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 export const DEFAULTS: Params = {
   window: 1460,
@@ -52,6 +53,7 @@ export const DEFAULTS: Params = {
   dcaTo: 45,
   manageTo: 60,
   sell: 80,
+  nupl: 3, // unrealised profit is what drives selling. Tested in docs/DCA_BACKTEST.md
 };
 
 type Num = number | null;
@@ -191,7 +193,7 @@ export function analyse(
     for (const k of keys) {
       const v = ranks[k][i];
       r[k] = v;
-      if (v != null) { sum += v; n++; }
+      if (v != null) { const w = k === "nupl" ? p.nupl : 1; sum += w * v; n += w; }
     }
     let score: Num = n ? sum / n : null;
     const m = opts.market?.get(t);
