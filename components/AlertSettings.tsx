@@ -187,23 +187,6 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
               <Toggle label="Validation" hint="When a market passes or fails its validation test." checked={current.validation} onChange={(v) => set({ validation: v })} />
             </div>
 
-            <label className="mt-4 block">
-              <span className="flex justify-between text-sm font-semibold">
-                <span>Only Deriv signals with confidence of at least</span>
-                <span className="num">{current.minConfidence}</span>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={90}
-                step={5}
-                value={current.minConfidence}
-                onChange={(e) => set({ minConfidence: Number(e.target.value) })}
-                className="mt-2 w-full accent-[#c8a24a]"
-              />
-              <span className="mt-1 block text-xs text-muted">US and NSE alerts always come through: their models have no reliable confidence number.</span>
-            </label>
-
             <button
               onClick={() => void onSave()}
               disabled={busy}

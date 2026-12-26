@@ -39,7 +39,7 @@ const sig = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 describe("alerts", () => {
-  test("new signals reach followers of that market only, above their confidence floor", async () => {
+  test("new signals reach followers of that market only; an old confidence floor hides nothing", async () => {
     const t = convexTest(schema, modules);
     const deriv = { market: "deriv" as const };
     const boss = await user(t, "ephraimlichuma.w@gmail.com");
@@ -52,26 +52,27 @@ describe("alerts", () => {
       source: "stock-ai",
       items: [
         sig("a", deriv),
-        sig("b", { ...deriv, symbol: "ETHUSDT", confidence: 55 }), // below the floor
+        sig("b", { ...deriv, symbol: "ETHUSDT", confidence: 55 }), // below the floor saved before the slider was removed
         sig("c", { symbol: "BAT" }), // not followed
         sig("d", { ...deriv, symbol: "DOGEUSDT", side: "sell", action: "AVOID" }), // not actionable
       ],
     });
     const inbox = await boss.as.query(api.notifications.inbox, {});
-    expect(inbox!.unread).toBe(1);
-    expect(inbox!.items[0]).toMatchObject({ kind: "signal", market: "deriv", tone: "buy", title: "Buy SOLUSDT, Deriv" });
-    expect(inbox!.items[0].body).toBe(
-      "Entry 180.00\nStop loss 165.00\nTake profit 210.00\nConfidence 80, hold 20 days.\nPaper trade: not validated yet.",
+    expect(inbox!.unread).toBe(2);
+    const first = inbox!.items.find((x) => x.title.includes("SOL"))!;
+    expect(first).toMatchObject({ kind: "signal", market: "deriv", tone: "buy", title: "Buy SOLUSDT, Deriv" });
+    expect(first.body).toBe(
+      "Entry 180.00\nStop loss 165.00\nTake profit 210.00\nHold 20 days.\nPaper trade: not validated yet.",
     );
     // Pending users get nothing.
     expect(await pending.as.query(api.notifications.inbox, {})).toBeNull();
 
     // Re-sending the same signal doesn't alert again.
     await t.mutation(internal.ingest.signals, { source: "stock-ai", items: [sig("a", deriv)] });
-    expect((await boss.as.query(api.notifications.inbox, {}))!.items).toHaveLength(1);
+    expect((await boss.as.query(api.notifications.inbox, {}))!.items).toHaveLength(2);
   });
 
-  test("NSE and US model scores failed their tests, so they are never shown, never filters and never sorts", async () => {
+  test("NSE, US and Deriv scores failed their tests, so they are never shown, never filters and never sorts", async () => {
     const t = convexTest(schema, modules);
     const boss = await user(t, "ephraimlichuma.w@gmail.com");
     await boss.as.mutation(api.notifications.savePrefs, { markets: ["nse", "us", "deriv"], newSignals: true, outcomes: true, validation: true, minConfidence: 70 });
@@ -96,11 +97,11 @@ describe("alerts", () => {
     const us = board.find((x) => x.symbol === "NVDA")!;
     expect(us).toMatchObject({ scoreFailed: true, confidence: 0, action: "BUY" });
     expect(us.analytics.reasons).toEqual(["passed the model's buy level, SPY regime positive"]);
-    expect(board.find((x) => x.symbol === "R_75")).toMatchObject({ scoreFailed: false, confidence: 80 });
+    expect(board.find((x) => x.symbol === "R_75")).toMatchObject({ scoreFailed: true, confidence: 0, entry: 180, stop: 165 });
     const markets = (await boss.as.query(api.markets.overview, {}))!;
     expect(markets.find((m) => m.market === "nse")!.avgConfidence).toBeNull();
     expect(markets.find((m) => m.market === "us")!.avgConfidence).toBeNull();
-    expect(markets.find((m) => m.market === "deriv")!.avgConfidence).toBe(80);
+    expect(markets.find((m) => m.market === "deriv")!.avgConfidence).toBeNull();
   });
 
   test("every signal in a batch gets its own alert with entry, stop loss and take profit", async () => {
