@@ -6,7 +6,10 @@ import { STRATEGY } from "./cycle/signal";
  *   NSE 60-session model: failed on 26 December 2026. High scores beat low ones
  *   only from 2023 on, and the number was wrong as a probability. Details are in
  *   Data-collector, stock-ai/docs/NSE_CONFIDENCE_CHECK.md.
+ *   US 5-day model: failed on 26 December 2026. Signals scoring 60 or more said
+ *   70% on average and won 42%. See US_CONFIDENCE_CHECK.md in the same place.
+ * Deriv scores haven't been tested. DCA scores say how cheap or dear a price is.
  */
-export const scoreFailed = (market: string, strategy: string) => market === "nse" && strategy !== STRATEGY;
+export const scoreFailed = (market: string, strategy: string) => (market === "nse" || market === "us") && strategy !== STRATEGY;
 
 export const FAILED_NOTE = "No confidence number: this model's score was tested on past signals and wasn't reliable enough to show.";

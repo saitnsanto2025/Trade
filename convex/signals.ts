@@ -32,7 +32,7 @@ function shape(s: Doc<"signals">, inst: Doc<"instruments"> | null, ready: Doc<"r
     currency: s.currency,
     // The nightly job writes the raw score into its reasons too.
     analytics: failed
-      ? { ...s.analytics, score: undefined, reasons: s.analytics.reasons?.map((r) => r.replace(/score [\d.]+ above the model's typical [\d.]+/, "scored above the model's usual level")) }
+      ? { ...s.analytics, score: undefined, reasons: s.analytics.reasons?.map((r) => r.replace(/score [\d.]+ above the model's typical [\d.]+/, "scored above the model's usual level").replace(/^bullish prob [\d.]+%/, "passed the model's buy level")) }
       : s.analytics,
     status: s.status,
     outcomeR: s.outcomeR ?? null,

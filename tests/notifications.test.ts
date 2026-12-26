@@ -41,25 +41,25 @@ const sig = (id: string, over: Record<string, unknown> = {}) => ({
 describe("alerts", () => {
   test("new signals reach followers of that market only, above their confidence floor", async () => {
     const t = convexTest(schema, modules);
-    const us = { market: "us" as const };
+    const deriv = { market: "deriv" as const };
     const boss = await user(t, "ephraimlichuma.w@gmail.com");
     const pending = await user(t, "waiting@example.com");
     await boss.as.mutation(api.notifications.savePrefs, {
-      markets: ["us"], newSignals: true, outcomes: true, validation: true, minConfidence: 70,
+      markets: ["deriv"], newSignals: true, outcomes: true, validation: true, minConfidence: 70,
     });
 
     await t.mutation(internal.ingest.signals, {
       source: "stock-ai",
       items: [
-        sig("a", us),
-        sig("b", { ...us, symbol: "ETHUSDT", confidence: 55 }), // below the floor
+        sig("a", deriv),
+        sig("b", { ...deriv, symbol: "ETHUSDT", confidence: 55 }), // below the floor
         sig("c", { symbol: "BAT" }), // not followed
-        sig("d", { ...us, symbol: "DOGEUSDT", side: "sell", action: "AVOID" }), // not actionable
+        sig("d", { ...deriv, symbol: "DOGEUSDT", side: "sell", action: "AVOID" }), // not actionable
       ],
     });
     const inbox = await boss.as.query(api.notifications.inbox, {});
     expect(inbox!.unread).toBe(1);
-    expect(inbox!.items[0]).toMatchObject({ kind: "signal", market: "us", tone: "buy", title: "Buy SOLUSDT, US stocks" });
+    expect(inbox!.items[0]).toMatchObject({ kind: "signal", market: "deriv", tone: "buy", title: "Buy SOLUSDT, Deriv" });
     expect(inbox!.items[0].body).toBe(
       "Entry 180.00\nStop loss 165.00\nTake profit 210.00\nConfidence 80, hold 20 days.\nPaper trade: not validated yet.",
     );
@@ -67,19 +67,20 @@ describe("alerts", () => {
     expect(await pending.as.query(api.notifications.inbox, {})).toBeNull();
 
     // Re-sending the same signal doesn't alert again.
-    await t.mutation(internal.ingest.signals, { source: "stock-ai", items: [sig("a", us)] });
+    await t.mutation(internal.ingest.signals, { source: "stock-ai", items: [sig("a", deriv)] });
     expect((await boss.as.query(api.notifications.inbox, {}))!.items).toHaveLength(1);
   });
 
-  test("the NSE model's score failed its test, so it is never shown, never filters and never sorts", async () => {
+  test("NSE and US model scores failed their tests, so they are never shown, never filters and never sorts", async () => {
     const t = convexTest(schema, modules);
     const boss = await user(t, "ephraimlichuma.w@gmail.com");
-    await boss.as.mutation(api.notifications.savePrefs, { markets: ["nse", "us"], newSignals: true, outcomes: true, validation: true, minConfidence: 70 });
+    await boss.as.mutation(api.notifications.savePrefs, { markets: ["nse", "us", "deriv"], newSignals: true, outcomes: true, validation: true, minConfidence: 70 });
     await t.mutation(internal.ingest.signals, {
       source: "stock-ai",
       items: [
         sig("n", { symbol: "BAT", confidence: 12, confidenceNote: "old note", analytics: { score: 0.12, reasons: ["ranked #1 of 3; score 0.120 above the model's typical 0.050"] } }),
-        sig("u", { market: "us", symbol: "NVDA", confidence: 80 }),
+        sig("u", { market: "us", symbol: "NVDA", confidence: 64, analytics: { score: 0.64, reasons: ["bullish prob 64%, SPY regime positive"] } }),
+        sig("r", { market: "deriv", symbol: "R_75", confidence: 80 }),
       ],
     });
     const note = (await boss.as.query(api.notifications.inbox, {}))!.items.find((x) => x.market === "nse")!;
@@ -92,10 +93,14 @@ describe("alerts", () => {
     expect(nse.confidenceNote).toContain("wasn't reliable enough");
     expect(nse.analytics.score).toBeUndefined();
     expect(nse.analytics.reasons).toEqual(["ranked #1 of 3; scored above the model's usual level"]);
-    expect(board.find((x) => x.symbol === "NVDA")).toMatchObject({ scoreFailed: false, confidence: 80 });
+    const us = board.find((x) => x.symbol === "NVDA")!;
+    expect(us).toMatchObject({ scoreFailed: true, confidence: 0, action: "BUY" });
+    expect(us.analytics.reasons).toEqual(["passed the model's buy level, SPY regime positive"]);
+    expect(board.find((x) => x.symbol === "R_75")).toMatchObject({ scoreFailed: false, confidence: 80 });
     const markets = (await boss.as.query(api.markets.overview, {}))!;
     expect(markets.find((m) => m.market === "nse")!.avgConfidence).toBeNull();
-    expect(markets.find((m) => m.market === "us")!.avgConfidence).toBe(80);
+    expect(markets.find((m) => m.market === "us")!.avgConfidence).toBeNull();
+    expect(markets.find((m) => m.market === "deriv")!.avgConfidence).toBe(80);
   });
 
   test("every signal in a batch gets its own alert with entry, stop loss and take profit", async () => {

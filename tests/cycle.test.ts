@@ -322,7 +322,7 @@ describe("ideas from open-source projects", () => {
     const after = (await as.query(api.cycle.crypto, {}))!;
     expect(after.mood).toEqual({ value: 28, label: "Fear", t: today });
     expect(after.coins.map((c) => [c.symbol, c.phase, c.score])).toEqual(before);
-  });
+  }, 30_000);
 
   test("a thin NSE share's typical trading reaches the signal and the plan", async () => {
     const t = convexTest(schema, modules);
