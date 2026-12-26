@@ -2,13 +2,14 @@
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useState } from "react";
+import { isHidden } from "@/lib/markets";
 
 const DESKS = [
-  { name: "Deriv", detail: "Intraday scalps on synthetic indices and crypto CFDs" },
+  { key: "deriv", name: "Deriv", detail: "Intraday scalps on synthetic indices and crypto CFDs" },
   { name: "US stocks", detail: "Weekly buying by market cycle, plus five-session swings" },
   { name: "NSE Kenya", detail: "Weekly buying by market cycle across every listed company" },
   { name: "Crypto", detail: "Weekly buying by market cycle for Bitcoin, Ethereum, Solana and Aave" },
-];
+].filter((d) => !d.key || !isHidden(d.key));
 
 export function AuthScreen() {
   const { signIn } = useAuthActions();
@@ -51,7 +52,7 @@ export function AuthScreen() {
             as paper trades and you can see how close it is to passing.
           </p>
         </div>
-        <ul className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-2">
+        <ul className={`grid gap-px overflow-hidden rounded-md border border-line bg-line ${DESKS.length % 2 ? "" : "sm:grid-cols-2"}`}>
           {DESKS.map((d) => (
             <li key={d.name} className="bg-ink px-4 py-3">
               <div className="font-semibold">{d.name}</div>

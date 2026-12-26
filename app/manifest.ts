@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Trade Desk",
     short_name: "Trade Desk",
-    description: "Signals, validation progress and position sizing across Deriv, US stocks, NSE and crypto.",
+    description: "Signals, validation progress and position sizing across US stocks, NSE and crypto.",
     start_url: "/",
     scope: "/",
     display: "standalone",

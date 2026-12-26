@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { approvedProfile } from "./lib/access";
-import { MARKETS } from "./markets";
+import { marketsFor } from "./markets";
 import { tracked } from "../lib/cycle/assets";
 
 const HOUR = 3_600_000;
@@ -80,7 +80,7 @@ export const instruments = query({
   args: { market: v.string() },
   handler: async (ctx, { market }) => {
     if (!(await approvedProfile(ctx))) return null;
-    const markets = market === "all" ? MARKETS : MARKETS.filter((m) => m === market);
+    const markets = marketsFor(market);
     const out = [];
     for (const m of markets) {
       const rows = await ctx.db

@@ -1,3 +1,4 @@
+import { isHidden } from "../lib/markets";
 import { scoreFailed } from "../lib/scores";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -108,15 +109,17 @@ export const inbox = query({
   handler: async (ctx) => {
     const p = await approvedProfile(ctx);
     if (!p) return null;
-    const items = await ctx.db
+    // Read further back than is shown, so old alerts from a hidden market can't crowd out the rest.
+    const items = (await ctx.db
       .query("notifications")
       .withIndex("by_user_created", (q) => q.eq("userId", p.userId))
       .order("desc")
-      .take(40);
-    const unread = await ctx.db
+      .take(1000)).filter((n) => !quiet(n)).slice(0, 40);
+    const unread = (await ctx.db
       .query("notifications")
       .withIndex("by_user_read", (q) => q.eq("userId", p.userId).eq("read", false))
-      .take(100);
+      .order("desc")
+      .take(1000)).filter((n) => !quiet(n)).slice(0, 100);
     return {
       unread: unread.length,
       items: items.map((n) => ({
@@ -177,7 +180,7 @@ export async function deliver(ctx: MutationCtx, events: Event[]) {
   for (const prof of profiles) {
     const pr = prefRows.find((r) => r.userId === prof.userId) ?? DEFAULT_PREFS;
     for (const e of events) {
-      if (!pr.markets.includes(e.market)) continue;
+      if (!pr.markets.includes(e.market) || quiet(e)) continue;
       if (e.kind === "signal" && (!pr.newSignals || (e.confidence ?? 100) < pr.minConfidence)) continue;
       if (e.kind === "outcome" && !pr.outcomes) continue;
       if (e.kind === "validation" && !pr.validation) continue;
@@ -202,6 +205,9 @@ export async function deliver(ctx: MutationCtx, events: Event[]) {
   }
   return delivered;
 }
+
+/** Hidden markets send no signals or results. Whether they pass validation is still worth knowing. */
+const quiet = (e: { market: string; kind: string }) => isHidden(e.market) && e.kind !== "validation";
 
 /** Sends one message to one approved person, whichever markets they follow. */
 export async function deliverTo(ctx: MutationCtx, userId: Id<"users">, e: Event) {

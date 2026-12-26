@@ -1,3 +1,4 @@
+import { isHidden } from "../lib/markets";
 import { scoreFailed } from "../lib/scores";
 import { v } from "convex/values";
 import { query } from "./_generated/server";
@@ -7,6 +8,8 @@ import { tracked } from "../lib/cycle/assets";
 
 export const MARKETS = ["deriv", "us", "nse", "crypto"] as const;
 type Market = (typeof MARKETS)[number];
+/** The markets to read for a screen: one, or every market that isn't hidden. */
+export const marketsFor = (market: string) => MARKETS.filter((m) => !isHidden(m) && (market === "all" || m === market));
 
 export const MARKET_INFO: Record<Market, { name: string; venue: string; currency: string; style: string }> = {
   deriv: { name: "Deriv", venue: "MT5, synthetic indices and crypto CFDs", currency: "USD", style: "Intraday scalping, 5-minute candles" },
@@ -35,7 +38,7 @@ export const overview = query({
     const now = Date.now();
     const rows = await ctx.db.query("readiness").collect();
     const out = [];
-    for (const m of MARKETS) {
+    for (const m of marketsFor("all")) {
       const r = rows.find((x) => x.market === m);
       const active = await ctx.db
         .query("signals")
@@ -83,7 +86,7 @@ export const calendar = query({
   handler: async (ctx, { market, from, to }) => {
     if (!(await approvedProfile(ctx))) return null;
     if (to - from > 400 * 86_400_000) throw new Error("Ask for at most about a year at a time.");
-    const markets = market === "all" ? MARKETS : MARKETS.filter((m) => m === market);
+    const markets = marketsFor(market);
     const out: { t: number; r: number; market: Market; symbol: string; side: string }[] = [];
     for (const m of markets) {
       const rows = await ctx.db
@@ -105,7 +108,7 @@ export const performance = query({
   handler: async (ctx, { market, days }) => {
     if (!(await approvedProfile(ctx))) return null;
     const since = Date.now() - (days ?? 90) * 86_400_000;
-    const markets = market === "all" ? MARKETS : MARKETS.filter((m) => m === market);
+    const markets = marketsFor(market);
     const resolved: Doc<"signals">[] = [];
     for (const m of markets) {
       const rows = await ctx.db

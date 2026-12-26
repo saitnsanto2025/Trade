@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL, TIMEFRAMES } from "@/lib/format";
+import { isHidden, visibleMarket } from "@/lib/markets";
 import type { TraderSettings } from "@/lib/sizing";
 
 function Field({
@@ -84,7 +85,7 @@ export function SettingsDrawer({ settings, onClose }: { settings: TraderSettings
         <p className="mt-1 text-sm text-muted">Every position size on the desk is worked out from these numbers.</p>
 
         <div className="mt-6 space-y-5">
-          <Field label="Trading capital in USD" hint="Used for Deriv, US stocks and crypto (USDT).">
+          <Field label="Trading capital in USD" hint={`Used for ${isHidden("deriv") ? "" : "Deriv, "}US stocks and crypto (USDT).`}>
             <input ref={first} type="number" inputMode="decimal" required min={0} step="any" value={shown("capitalUsd")} onChange={num("capitalUsd")} className={inputCls} />
           </Field>
           <Field label="Trading capital in KES" hint="Used for NSE Kenya.">
@@ -96,13 +97,13 @@ export function SettingsDrawer({ settings, onClose }: { settings: TraderSettings
           <Field label="Largest position, % of capital" hint="Caps any single trade, even when the stop is very tight.">
             <input type="number" inputMode="decimal" required min={1} max={100} step={1} value={shown("maxPositionPct")} onChange={num("maxPositionPct")} className={inputCls} />
           </Field>
-          <Field label="Deriv multiplier" hint="Set the multiplier you trade with to see your stake instead of full exposure. Leave at 1 if you don't use multipliers.">
+          {!isHidden("deriv") && <Field label="Deriv multiplier" hint="Set the multiplier you trade with to see your stake instead of full exposure. Leave at 1 if you don't use multipliers.">
             <input type="number" inputMode="decimal" required min={1} max={2000} step={1} value={shown("derivMultiplier")} onChange={num("derivMultiplier")} className={inputCls} />
-          </Field>
+          </Field>}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Open on market">
-              <select value={form.defaultMarket} onChange={(e) => setForm({ ...form, defaultMarket: e.target.value })} className={inputCls}>
-                {["all", "deriv", "us", "nse", "crypto"].map((m) => (
+              <select value={visibleMarket(form.defaultMarket)} onChange={(e) => setForm({ ...form, defaultMarket: e.target.value })} className={inputCls}>
+                {["all", "deriv", "us", "nse", "crypto"].filter((m) => !isHidden(m)).map((m) => (
                   <option key={m} value={m}>
                     {MARKET_LABEL[m]}
                   </option>

@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL } from "@/lib/format";
+import { isHidden } from "@/lib/markets";
 import { disablePush, enablePush, pushState, useInstall, type PushState } from "@/lib/pwa";
 
 const MARKETS = ["deriv", "us", "nse", "crypto"] as const;
@@ -157,7 +158,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
             <fieldset className="mt-6">
               <legend className="text-sm font-semibold">Markets</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                {MARKETS.map((m) => {
+                {MARKETS.filter((m) => !isHidden(m)).map((m) => {
                   const on = current.markets.includes(m);
                   return (
                     <label
@@ -186,23 +187,6 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
               <Toggle label="Results" hint="When a signal closes in profit or at a loss." checked={current.outcomes} onChange={(v) => set({ outcomes: v })} />
               <Toggle label="Validation" hint="When a market passes or fails its validation test." checked={current.validation} onChange={(v) => set({ validation: v })} />
             </div>
-
-            <label className="mt-4 block">
-              <span className="flex justify-between text-sm font-semibold">
-                <span>Only Deriv signals with confidence of at least</span>
-                <span className="num">{current.minConfidence}</span>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={90}
-                step={5}
-                value={current.minConfidence}
-                onChange={(e) => set({ minConfidence: Number(e.target.value) })}
-                className="mt-2 w-full accent-[#c8a24a]"
-              />
-              <span className="mt-1 block text-xs text-muted">US and NSE alerts always come through: their models have no reliable confidence number.</span>
-            </label>
 
             <button
               onClick={() => void onSave()}

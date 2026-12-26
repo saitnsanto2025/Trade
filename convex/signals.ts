@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { approvedProfile } from "./lib/access";
-import { MARKETS } from "./markets";
+import { marketsFor } from "./markets";
 import { tracked } from "../lib/cycle/assets";
 import { STRATEGY } from "../lib/cycle/signal";
 import { FAILED_NOTE, scoreFailed } from "../lib/scores";
@@ -56,7 +56,7 @@ export const board = query({
   handler: async (ctx, { market, horizon }) => {
     if (!(await approvedProfile(ctx))) return null;
     const now = Date.now();
-    const markets = market === "all" ? MARKETS : MARKETS.filter((m) => m === market);
+    const markets = marketsFor(market);
     const readiness = await ctx.db.query("readiness").collect();
     const out: SignalView[] = [];
     for (const m of markets) {
