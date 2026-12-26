@@ -10,7 +10,10 @@ import { simulate, steadyMix, PLAN } from "../lib/cycle/simulate.ts";
 const dir = process.argv[2];
 if (!dir) throw new Error("Give the data folder.");
 const ids = ["btc", "eth", "sol", "aave"];
-const S = Object.fromEntries(ids.map((a) => [a, JSON.parse(fs.readFileSync(path.join(dir, `${a}.json`), "utf8"))]));
+// A coin with no file keeps its last published result. Only do that if the rule change can't affect it.
+const have = ids.filter((a) => fs.existsSync(path.join(dir, `${a}.json`)));
+const published = JSON.parse(fs.readFileSync(new URL("../lib/cycle/backtest.json", import.meta.url), "utf8"));
+const S = Object.fromEntries(have.map((a) => [a, JSON.parse(fs.readFileSync(path.join(dir, `${a}.json`), "utf8"))]));
 const at = (s, d) => { const i = s.t.findIndex((x) => x >= Date.parse(d)); return i < 0 ? s.t.length - 1 : i; };
 const r2 = (x) => Math.round(x * 1000) / 1000;
 const LONG = new Set(["SDCA_BUY", "LUMP_SUM", "DCA", "DCA_MANAGE", "DCA_SMALLCAPS"]);
@@ -18,7 +21,7 @@ const OUT = new Set(["SDCA_SELL", "CUT", "AVOID"]);
 const PRICE_ONLY = ["sthmvrv", "vwap", "dayshigher", "mayer", "powerlaw"];
 
 function run(only) {
-  return Object.fromEntries(ids.map((a) => [a, analyse(S[a], { bitcoin: a === "btc", only }).days]));
+  return Object.fromEntries(have.map((a) => [a, analyse(S[a], { bitcoin: a === "btc", only }).days]));
 }
 const all = run();
 const priceOnly = run(PRICE_ONLY);
@@ -52,6 +55,11 @@ function period(a, f, t, days = all[a], cost) {
 const TEST = ["2022-01-01", "2026-12-31"];
 const out = { generated: new Date().toISOString().slice(0, 10), costPerTrade: 0.002, test: {}, training: {}, starts: {}, priceOnly: {}, doubleCost: {} };
 for (const a of ids) {
+  if (!S[a]) {
+    console.log(`${a}: no data file, keeping the published result to ${published.test[a].to}`);
+    for (const k of ["test", "priceOnly", "doubleCost", "starts"]) out[k][a] = published[k][a];
+    continue;
+  }
   out.test[a] = period(a, ...TEST);
   const po = period(a, ...TEST, priceOnly[a]);
   out.priceOnly[a] = { plan: po.plan, planDrop: po.planDrop };
@@ -92,4 +100,4 @@ if (process.argv[3]) {
 fs.writeFileSync(new URL("../lib/cycle/backtest.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");
 for (const k of ["test", "training"]) console.table(out[k]);
 console.log(out.starts, out.priceOnly, out.doubleCost);
-for (const a of ids) { const d = all[a].at(-1); console.log(a, d.phase, d.score?.toFixed(1), LONG.has(d.phase) ? "long" : "not long"); }
+for (const a of have) { const d = all[a].at(-1); console.log(a, d.phase, d.score?.toFixed(1), LONG.has(d.phase) ? "long" : "not long"); }

@@ -2,9 +2,9 @@
 
 One engine (`lib/cycle/engine.ts`) produces the live signals and the backtest.
 
-## The rules (version 2)
+## The rules (version 3)
 
-**Score, 0 (cheap) to 100 (expensive).** Each indicator is ranked against its own last four years, then averaged. Each coin or stock uses its own numbers.
+**Score, 0 (cheap) to 100 (expensive).** Each indicator is ranked against its own last four years, then averaged. Net Unrealized Profit/Loss (NUPL) counts three times, the others once. Stocks and SOL have no NUPL, so theirs is a plain average. Each coin or stock uses its own numbers.
 
 **Trend.** Positive when the price is above its 100-day average.
 
@@ -17,7 +17,7 @@ One engine (`lib/cycle/engine.ts`) produces the live signals and the backtest.
 | Cut all positions | Trend turned negative in the last 14 days, score 25 to 80 | Sell everything |
 | Stay out | Trend negative, score 25 to 80 | Save cash. Sell anything still held from before the last cut |
 
-**Different from the cycle chart:** the chart says "DCA small caps only" late in the rise. Version 2 keeps buying there.
+**Different from the cycle chart:** the chart says "DCA small caps only" late in the rise. The plan keeps buying there.
 
 ## Where the valuation sheet's indicators come from
 
@@ -34,52 +34,66 @@ The chart sites themselves are linked, not scraped. Coin Metrics has no free on-
 
 ## How it was tested
 
-- Binance daily prices to 19 December 2026, checked against Coin Metrics (median difference under 0.2%).
-- On-chain data to 23 May 2026. After that date the test used price indicators only.
-- 100 saved each week. Orders fill at the next day's close, less 0.2%.
-### How version 2 was chosen
+- Coin Metrics' public daily data, prices and on-chain, to 24 May 2026. SOL isn't in that data, so its row is the earlier Binance result to 19 December 2026. SOL has no NUPL, so version 3 can't change it.
+- 100 saved each week. Orders fill at the next day's close, less 0.2%. Averaged over all seven weekdays.
 
-1. Version 1 was checked on 27 other coins before 2022. Its timing was slightly worse than holding the same share of cash with no timing.
-2. 81 trend settings and 8 plan designs were compared, using only data before 2022 (BTC, ETH and the 27 coins).
-3. Two finalists and version 1 were then run once on 2022 to 2026, with orders on Saturdays. The rule set beforehand: replace version 1 only if a finalist does better on the 27 coins.
+### How version 3 was chosen
 
-The four coins' 2022 to 2026 results had already been seen for version 1, so they are not a clean test of version 2. The 27 coins are the fairer evidence.
+Version 3 changes one thing: NUPL counts three times in the score. Everything else is version 2.
 
-A later review found that the result depends on the weekday orders fall on. Everything below is therefore averaged over all seven weekdays. Version 2 still came out ahead of version 1 on the 27 coins, by less.
+Seven ideas from the masterclass were written down with a pass mark before any result was seen: beat version 2 before 2022 **and** from 2022 on, on more than half the coins each time, without deepening the average worst fall by more than 2 points.
 
-### 27 other coins, 2022 to May 2026, ten start dates, seven weekdays
+| Idea | Before 2022 (33 coins) | 2022 to May 2026 (45 coins) | Decision |
+| --- | --- | --- | --- |
+| **NUPL counts three times** | +2.2%, better on 18, worse on 12 | +1.2%, better on 27, worse on 13 | **Adopted** |
+| Z-scores instead of ranks | +2.0%, 19 to 14 | +1.5%, 25 to 19 | Passed, not adopted: see below |
+| Fundamental indicators count twice | -0.4%, 16 to 17 | +0.8%, 24 to 21 | Rejected |
+| Take profit only near an all-time high | +1.7%, 17 to 16, falls 2.8 points deeper | -1.9%, 5 to 38 | Rejected |
+| Sell 10% a week, keep 10% for the trend | -3.5%, 15 to 17 | +1.5%, 39 to 4 | Rejected |
+| Spread value-zone buying over 16 weeks | -2.0%, 2 to 30 | +1.1%, 19 to 25 | Rejected |
+| NUPL, z-scores and all-time high together | not run | +0.2%, 28 to 17, falls 1.7 points deeper | Rejected |
 
-| | Version 2 | Version 1 | Buy every week | Same cash share, no timing (v2) |
+Percentages are the change in the value of each 1.00 saved. The averages use every coin, including the few with no NUPL.
+
+Z-scores and NUPL weighting were only tested separately. Adding both would be an untested combination, so only one was taken: NUPL also did better against the no-timing yardstick after 2022.
+
+**The gain is small and not proven.** On the coins that have NUPL it was +2.4% before 2022 (95% range -0.6% to +6.0%) and +1.3% after (-0.1% to +2.6%). Coins move together, so the true ranges are wider. Weights of 2, 4 and 6 pointed the same way. The average worst fall was about 1 to 2 points deeper. The years from 2022 had already been used to test version 2, so they are not completely fresh.
+
+Version 2 was itself chosen from 81 trend settings and 8 plan designs on data before 2022; see this file's git history.
+
+### 42 other coins, 2022 to May 2026, ten start dates
+
+| | Version 3 | Version 2 | Buy every week | Same cash share, no timing (v3) |
 | --- | --- | --- | --- | --- |
-| Value of each 1.00 saved (geometric mean) | 0.98 | 0.97 | 0.77 | 0.99 |
-| Average worst fall | 51% | 37% | 79% | 41% |
-| Coins where it beat its own same-cash-share yardstick | 15 of 27 | about 10 of 27 | | |
+| Value of each 1.00 saved (geometric mean) | 0.93 | 0.92 | 0.63 | 0.91 |
+| Average worst fall | 55% | 55% | 83% | 46% |
+| Coins where it beat its own same-cash-share yardstick | 30 of 42 | 26 of 42 | | |
 
-**That is no proven timing edge.** Version 2 also falls further than version 1, because it is invested more of the time.
+The typical coin still lost money on this plan. It lost less than buying every week.
 
-### Before 2022: BTC, ETH and the 19 other coins with enough history (used to choose the rules)
+### Before 2022: BTC, ETH and 31 other coins
 
-| Version 2 | Buy every week | Same cash share, no timing |
-| --- | --- | --- |
-| 2.69 | 4.89 | 2.48 |
+| Version 3 | Version 2 | Buy every week | Same cash share, no timing (v3) |
+| --- | --- | --- | --- |
+| 2.54 | 2.49 | 4.26 | 2.45 |
 
-The plan beat buying every week on 1 of 21 coins. These were mostly rising markets, and holding cash is expensive in those.
+The plan beat buying every week on 5 of 33 coins. These were mostly rising markets, and holding cash is expensive in those.
 
-### The four coins, 2022 to 2026: value of each 1.00 saved
+### The four coins from 2022: value of each 1.00 saved
 
-| | Version 2 (range over weekdays) | Buy every week | Same cash share, no timing | Worst fall: v2 / weekly | Going short |
-| --- | --- | --- | --- | --- | --- |
-| BTC | 1.40 (1.31 to 1.53) | 1.10 | 1.09 | 34% / 67% | 0.88 |
-| ETH | 1.91 (1.67 to 2.22) | 0.72 | 0.98 | 44% / 73% | 0.32 |
-| SOL | 1.32 (0.93 to 2.14) | 1.15 | 1.19 | 49% / 94% | 0.08 |
-| AAVE | 1.76 (1.01 to 2.36) | 0.91 | 1.19 | 66% / 84% | 0.21 |
+| | Version 3 (range over weekdays) | Version 2 | Buy every week | Same cash share, no timing | Worst fall: v3 / weekly | Going short |
+| --- | --- | --- | --- | --- | --- | --- |
+| BTC | 1.69 (1.48 to 1.96) | 1.66 | 1.87 | 1.39 | 36% / 67% | 0.69 |
+| ETH | 1.88 (1.76 to 2.05) | 1.84 | 0.97 | 1.09 | 44% / 73% | 0.55 |
+| SOL (to 19 Dec 2026) | 1.32 (0.93 to 2.14) | 1.32 | 1.15 | 1.19 | 49% / 94% | 0.08 |
+| AAVE | 1.38 (0.95 to 1.72) | 1.29 | 0.81 | 1.10 | 71% / 81% | 0.33 |
 
-Changing only the day of the week moves SOL and AAVE by more than double. That is how much of any single coin's result is luck. "Going short" is what 1.00 became by shorting whenever the plan says sell or stay out, before funding fees.
+The day of the week alone moves AAVE and SOL by about double. That is how much of any single coin's result is luck. "Going short" is what 1.00 became by shorting whenever the plan says sell or stay out, before funding fees.
 
 ### Robustness
 
-- Without on-chain data: BTC 1.40, ETH 1.96, SOL 1.32, AAVE 1.57.
-- With costs doubled: BTC 1.37, ETH 1.85, SOL 1.29, AAVE 1.72.
+- Without on-chain data: BTC 1.61, ETH 1.89, SOL 1.32, AAVE 1.17.
+- With costs doubled: BTC 1.65, ETH 1.84, SOL 1.29, AAVE 1.35.
 
 ## What this does and doesn't show
 
@@ -99,4 +113,4 @@ The NSE limits a share to about 10% a day, so bigger overnight falls are treated
 node scripts/backtest.mjs <data folder> [folder of other coins]
 ```
 
-The file format is described at the top of the script.
+The file format is described at the top of the script. A coin with no file keeps its last published result.

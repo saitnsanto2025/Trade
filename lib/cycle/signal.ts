@@ -175,6 +175,12 @@ export function stockSnapshot(
   return { ...base, phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), cutSince: cutSince(s.t, days), test: testStock(id.market, s, days) };
 }
 
+/** Where the price sits against its highest daily close. */
+export function highLine(price: number, top: { price: number; t: number }) {
+  const below = Math.round((1 - price / top.price) * 100);
+  return below < 1 ? "At or within 1% of its highest daily close" : `${below}% below its highest daily close (${day(top.t)})`;
+}
+
 /** The signal row for the board. Seconds for times, as /ingest expects. */
 export function toSignal(x: Snapshot, now: number, extra: string[] = []) {
   if (x.price == null || !(x.price > 0)) return null;

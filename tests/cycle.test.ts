@@ -5,7 +5,8 @@ import { api, internal } from "../convex/_generated/api";
 import { ensureProfile } from "../convex/lib/access";
 import schema from "../convex/schema";
 import { analyse, DEFAULTS, phaseOf, type Series } from "../lib/cycle/engine";
-import { stockSnapshot } from "../lib/cycle/signal";
+import { peak, ratios } from "../lib/cycle/ratios";
+import { highLine, stockSnapshot } from "../lib/cycle/signal";
 import { PLAN, simulate } from "../lib/cycle/simulate";
 import { btcIssuance, carry } from "../lib/cycle/sources";
 
@@ -93,6 +94,32 @@ describe("engine", () => {
     expect(p(60, false)).toBe("AVOID");
   });
 
+  test("NUPL counts three times, everything else once", () => {
+    const s = walk(1500, 4321);
+    s.mvrv = s.close.map((c, i) => 1 + Math.abs(Math.sin(i / 90)) + c / 1e6);
+    const d = analyse(s).days.at(-1)!;
+    const { nupl, ...rest } = d.ranks;
+    const others = Object.values(rest).filter((x): x is number => x != null);
+    expect(nupl).not.toBeNull();
+    expect(d.score).toBeCloseTo((3 * nupl! + others.reduce((a, b) => a + b, 0)) / (3 + others.length), 9);
+    // Stocks and Solana have no NUPL, so their score is still a plain average.
+    const p = analyse(walk(1500, 4321)).days.at(-1)!;
+    const v = Object.values(p.ranks).filter((x): x is number => x != null);
+    expect(p.score).toBeCloseTo(v.reduce((a, b) => a + b, 0) / v.length, 9);
+  });
+
+  test("return for risk: known answers, and no comparison over unequal periods", () => {
+    const r = ratios([100, 110, 99, 108.9, 98.01], 4)!; // +10%, -10%, +10%, -10%
+    expect(r.omega).toBeCloseTo(1, 9);
+    expect(r.sharpe).toBeCloseTo(0, 9);
+    expect(r.omegaTrim).toBe(0); // both gains are among the ten best days
+    expect(ratios([1, 2, 3], 4)).toBeUndefined();
+    const top = peak([1, 2, 3], [5, 10, 8])!;
+    expect(top).toEqual({ price: 10, t: 2 });
+    expect(highLine(8, top)).toContain("20% below its highest daily close");
+    expect(highLine(10, top)).toContain("At or within 1%");
+  });
+
   test("orders fill the day after the signal, with costs", () => {
     const days = Array.from({ length: 10 }, () => ({ phase: null as never }));
     (days[6] as { phase: string }).phase = "SDCA_BUY"; // only day 6's signal can reach the day-7 order
@@ -129,6 +156,11 @@ describe("live crypto refresh", () => {
     expect(view!.coins[0].sources).toEqual(["Binance", "Coin Metrics"]);
     expect(view!.coins[2].indicators.map((i) => i.key).sort()).toEqual(["dayshigher", "mayer", "sthmvrv", "vwap"]);
     expect(view!.coins[0].history!.length).toBe(365);
+    expect(view!.coins.every((c) => c.ratios?.days === 1460 && c.peak!.price >= c.price!)).toBe(true);
+    const why = (sym: string) => board!.find((s) => s.symbol === sym)!.analytics.reasons!.join("\n");
+    expect(why("BTCUSDT")).toContain("Unrealised profit (NUPL)");
+    expect(why("SOLUSDT")).not.toContain("NUPL");
+    expect(why("SOLUSDT")).toContain("highest daily close");
     // A second run updates rather than duplicating.
     await t.action(internal.cycle.refreshCrypto, {});
     expect((await as.query(api.signals.board, { market: "crypto", horizon: "all" }))!).toHaveLength(4);

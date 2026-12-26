@@ -171,6 +171,7 @@ function Indicators({ c }: { c: Coin }) {
               <tr key={x.key} className="border-t border-line/60">
                 <td className="py-2 pr-2">
                   <a href={info.url} target="_blank" rel="noreferrer" className={link}>{info.name}</a>
+                  {x.key === "nupl" && <span className="ml-2 text-xs text-brass">counts 3 times</span>}
                   <div className="hidden text-xs text-muted sm:block">{info.how}</div>
                 </td>
                 <td className="num px-2 py-2 text-right">{x.key === "dayshigher" ? (x.rank == null ? "—" : `${fmtNum(x.rank, 0)}%`) : fmtNum(x.value, 2)}</td>
@@ -229,13 +230,51 @@ function Readings({ data, onSave }: { data: CycleData; onSave: (key: string, lab
   );
 }
 
+/** Return for the risk taken, side by side. Best Omega first. */
+function RiskTable({ coins }: { coins: Coin[] }) {
+  const rows = coins.filter((c) => c.ratios).sort((a, b) => b.ratios!.omega - a.ratios!.omega);
+  if (!rows.length) return <p className="mt-1 text-sm text-muted">Not enough price history yet.</p>;
+  return (
+    <div className="min-w-0">
+      <p className="mt-1 text-sm text-muted">
+        Higher is better. Sharpe counts all swings as risk, Sortino only the falls, and Omega is all daily gains divided by all daily losses.
+      </p>
+      <div className="scrollbar-thin mt-2 overflow-x-auto">
+        <table className="num w-full text-sm">
+          <thead>
+            <tr className="text-right text-xs text-muted">
+              <th className="py-2 pr-2 text-left font-medium">Coin</th>
+              <th className="px-2 py-2 font-medium">Omega</th>
+              <th className="px-2 py-2 font-medium">Without its 10 best days</th>
+              <th className="px-2 py-2 font-medium">Sortino</th>
+              <th className="py-2 pl-2 font-medium">Sharpe</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((c) => (
+              <tr key={c.symbol} className="border-t border-line/60 text-right">
+                <td className="py-2 pr-2 text-left">{short(c.symbol)}</td>
+                <td className="px-2 py-2 font-semibold">{c.ratios!.omega.toFixed(2)}</td>
+                <td className="px-2 py-2">{c.ratios!.omegaTrim.toFixed(2)}</td>
+                <td className="px-2 py-2">{c.ratios!.sortino.toFixed(2)}</td>
+                <td className="py-2 pl-2">{c.ratios!.sharpe.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-sm text-muted">This is the past, not a forecast, and it doesn&apos;t change any signal. If a coin drops a lot without its 10 best days, a few lucky days made its score.</p>
+    </div>
+  );
+}
+
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 function Backtest() {
   return (
     <div className="min-w-0">
       <p className="mt-1 text-sm text-muted">
-        What each 1.00 saved weekly became, after 0.2% costs per trade. Averaged over all seven weekdays, because the day you buy on changes the result; the range is in brackets.
+        What each 1.00 saved weekly became, after 0.2% costs per trade. Averaged over all seven weekdays, because the day you buy on changes the result; the range is in brackets. Prices run to {fmtDate(Date.parse(backtest.test.btc.to))} ({fmtDate(Date.parse(backtest.test.sol.to))} for SOL).
       </p>
       <div className="scrollbar-thin mt-2 overflow-x-auto">
         <table className="num w-full text-xs sm:text-sm">
@@ -266,7 +305,7 @@ function Backtest() {
       </div>
       <p className="mt-2 text-sm text-muted">
         On {backtest.wide.coins} other coins the plan averaged {backtest.wide.plan.toFixed(2)}, buying every week {backtest.wide.dca.toFixed(2)}, and the same cash share with no timing{" "}
-        {backtest.wide.mix.toFixed(2)}. So expect smaller falls from holding cash, not better timing: the strong results above may be luck. Before 2022, in mostly rising markets, the plan averaged
+        {backtest.wide.mix.toFixed(2)}. So expect smaller falls from holding cash, not better timing: any strong result above may be luck. Before 2022, in mostly rising markets, the plan averaged
         {" "}{backtest.wide.before.plan.toFixed(2)} against {backtest.wide.before.dca.toFixed(2)} for buying every week. Going short lost money on all four coins, so &ldquo;sell&rdquo; and &ldquo;stay out&rdquo; mean be in cash.
       </p>
     </div>
@@ -299,6 +338,7 @@ export function CycleView({ data, onSave }: { data: CycleData | null; onSave: (k
               {coin.symbol !== "BTCUSDT" && <p className="mt-2 text-sm text-muted">The links open the Bitcoin charts from your sheet. {coin.name}&apos;s own numbers are used here.</p>}
             </More>
           )}
+          <More title="Return for risk, last four years"><RiskTable coins={data.coins} /></More>
           <div className="grid lg:grid-cols-2 lg:gap-8 lg:border-t lg:border-line lg:pt-5">
             <More title="Backtest, 2022 to 2026"><Backtest /></More>
             <More title="Three to check yourself"><Readings data={data} onSave={onSave} /></More>
