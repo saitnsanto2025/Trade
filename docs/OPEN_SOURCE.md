@@ -18,10 +18,12 @@ Reviewed on 26 December 2026. No code was copied from any of them.
 
 ## Worth testing next, with the pass mark written first
 
-1. Fear & Greed as part of the score. It has history from February 2018.
-2. Macro liquidity from FRED (Federal Reserve balance sheet, M2). Needs a free key.
-3. Probability ranges for the NSE 60-day model (conformal prediction, chapter 11), so "confidence" can be checked against results.
-4. A warning when live results fall outside what the backtest expects (chapter 26).
+1. Probability ranges for the NSE 60-day model (conformal prediction, chapter 11), so "confidence" can be checked against results.
+2. A warning when live results fall outside what the backtest expects (chapter 26).
+
+## Tested and rejected
+
+- Fear & Greed, the Fed balance sheet and US money supply in the crypto score. See [NEXT_TEST.md](NEXT_TEST.md).
 
 ## Left out
 
