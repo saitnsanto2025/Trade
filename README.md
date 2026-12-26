@@ -19,7 +19,7 @@ Built with Next.js, Convex and Convex Auth. Charts use TradingView's open-source
 
 ## Alerts and the installable app
 
-- **Alerts**: every user chooses the markets they follow (any that isn't hidden) and which events matter to them: new signals, results, validation passed or failed. Open alert settings from the bell in the top bar. Alerts appear in the bell's list and pop up while the desk is open.
+- **Alerts**: every user chooses the markets they follow (any that isn't hidden) and which events matter to them: new signals, results, validation passed or failed. Open alert settings from the bell in the top bar. **Send a test** there sends a real notification to that device and says why if it fails. The app also repairs a device's registration each time it opens. Alerts appear in the bell's list and pop up while the desk is open.
 - **Notifications on the device**: "Turn on notifications" in alert settings delivers the same alerts to the phone, tablet or computer, even when the app is closed. Tapping one opens that signal.
 - **Install**: "Install app" in the top bar (Chrome, Edge, Android) installs Trade Desk with its own icon and window. On iPhone and iPad, use Safari → Share → **Add to Home Screen**. Apple only allows web notifications for apps opened from the Home Screen (iOS/iPadOS 16.4 or later).
 

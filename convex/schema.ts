@@ -251,6 +251,7 @@ export default defineSchema({
     title: v.string(),
     body: v.string(),
     signalId: v.optional(v.id("signals")),
+    plan: v.optional(v.boolean()), // opens My plan when tapped
     read: v.boolean(),
     createdAt: v.number(),
   })

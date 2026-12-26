@@ -1,11 +1,11 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL } from "@/lib/format";
 import { isHidden } from "@/lib/markets";
-import { disablePush, enablePush, pushState, useInstall, type PushState } from "@/lib/pwa";
+import { currentSubscription, disablePush, enablePush, pushState, useInstall, type PushState } from "@/lib/pwa";
 
 const MARKETS = ["deriv", "us", "nse", "crypto"] as const;
 type M = (typeof MARKETS)[number];
@@ -43,6 +43,8 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
   const save = useMutation(api.notifications.savePrefs);
   const subscribe = useMutation(api.notifications.subscribePush);
   const unsubscribe = useMutation(api.notifications.unsubscribePush);
+  const sendTest = useAction(api.push.test);
+  const [testing, setTesting] = useState(false);
   const install = useInstall();
   const [form, setForm] = useState<{
     markets: M[];
@@ -97,6 +99,24 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
       setMsg({ ok: false, text: e instanceof Error ? e.message.replace(/^[\s\S]*Uncaught Error: /, "").split("\n")[0] : String(e) });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onTest() {
+    setTesting(true);
+    setMsg({ push: true, ok: true, text: "Coming in about 10 seconds. Lock your phone or switch to another app now." });
+    try {
+      const sub = await currentSubscription();
+      if (!sub) {
+        setPush(await pushState());
+        setMsg({ push: true, ok: false, text: "This device isn't registered. Turn notifications on first." });
+        return;
+      }
+      setMsg({ push: true, ...(await sendTest({ endpoint: sub.endpoint })) });
+    } catch {
+      setMsg({ push: true, ok: false, text: "The test couldn't be sent. Check your connection and try again." });
+    } finally {
+      setTesting(false);
     }
   }
 
@@ -211,6 +231,11 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
               }`}
             >
               {push === "on" ? "Turn off notifications" : "Turn on notifications"}
+            </button>
+          )}
+          {push === "on" && (
+            <button onClick={() => void onTest()} disabled={testing || busy} className="mt-3 ml-3 rounded-md border border-brass px-4 py-2 font-semibold text-brass disabled:opacity-60">
+              {testing ? "Sending…" : "Send a test"}
             </button>
           )}
           {!install.installed && (push === "needs-install" || install.canPrompt || install.ios) && (

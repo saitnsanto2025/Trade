@@ -94,14 +94,66 @@ function urlBase64ToUint8Array(base64: string) {
   return out;
 }
 
+const WANTED = "push-wanted"; // set while notifications are switched on here
+const remember = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(WANTED, "1");
+    else localStorage.removeItem(WANTED);
+  } catch {}
+};
+const wanted = () => {
+  try {
+    return localStorage.getItem(WANTED) === "1";
+  } catch {
+    return false;
+  }
+};
+
+/** Was this subscription made with the server's current key? Without that, every message is refused. */
+export function sameKey(used: ArrayBuffer | null | undefined, vapidPublicKey: string) {
+  if (!used) return true; // the browser doesn't say
+  const a = new Uint8Array(used), b = urlBase64ToUint8Array(vapidPublicKey);
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
 /** Asks permission and subscribes this device. Returns the subscription keys to save. */
 export async function enablePush(vapidPublicKey: string) {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error(permission === "denied" ? "denied" : "dismissed");
+  const keys = await subscribeDevice(vapidPublicKey);
+  remember(true);
+  return keys;
+}
+
+/**
+ * Repairs this device's registration when the app opens. Browsers drop
+ * subscriptions and the server forgets expired ones, and either would leave
+ * alerts silently off. Returns keys to save, or null when nothing is needed.
+ */
+export async function repairPush(vapidPublicKey: string, known: string[]) {
+  if (typeof window === "undefined" || !("Notification" in window) || !("PushManager" in window)) return null;
+  if (Notification.permission !== "granted") return null;
+  const sub = await currentSubscription();
+  if (!sub && !wanted()) return null; // switched off here on purpose
+  if (sub && known.includes(sub.endpoint) && sameKey(sub.options?.applicationServerKey, vapidPublicKey)) {
+    remember(true);
+    return null;
+  }
+  const keys = await subscribeDevice(vapidPublicKey);
+  remember(true);
+  return keys;
+}
+
+async function subscribeDevice(vapidPublicKey: string) {
   const reg = (await registerServiceWorker()) ?? (await navigator.serviceWorker.ready);
   await navigator.serviceWorker.ready;
+  let old = await reg.pushManager.getSubscription();
+  if (old && !sameKey(old.options?.applicationServerKey, vapidPublicKey)) {
+    await old.unsubscribe();
+    old = null;
+  }
   const sub =
-    (await reg.pushManager.getSubscription()) ??
+    old ??
     (await reg.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
@@ -117,6 +169,7 @@ export async function enablePush(vapidPublicKey: string) {
 
 /** Unsubscribes this device; returns its endpoint so the server copy can be removed. */
 export async function disablePush() {
+  remember(false);
   const sub = await currentSubscription();
   if (!sub) return null;
   const endpoint = sub.endpoint;
