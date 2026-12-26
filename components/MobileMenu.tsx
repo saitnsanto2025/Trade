@@ -55,18 +55,18 @@ export function MobileMenu({
   );
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end bg-ink/70 xl:hidden" onClick={onClose}>
+    <div className="overlay z-40 flex items-end bg-ink/70 xl:hidden" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
         onClick={(e) => e.stopPropagation()}
-        className="mx-auto w-full max-w-lg rounded-t-2xl border-t border-line bg-panel pb-[max(1rem,env(safe-area-inset-bottom))]"
+        className="mx-auto max-h-full w-full max-w-lg overflow-y-auto rounded-t-2xl border-t border-line bg-panel pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-line-strong" />
         <div className="px-5 pt-3 pb-2">
-          <div className="font-semibold">{me.name ?? me.email}</div>
-          <div className="text-sm text-muted">{me.email}</div>
+          <div className="truncate font-semibold">{me.name ?? me.email}</div>
+          {me.name && me.name !== me.email && <div className="truncate text-sm text-muted">{me.email}</div>}
         </div>
         {item(
           "Capital and risk",

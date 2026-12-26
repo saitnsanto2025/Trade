@@ -25,7 +25,7 @@ export function InstallGuide({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/75 px-4" onClick={onClose}>
+    <div className="overlay z-50 grid place-items-center bg-ink/75 px-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"

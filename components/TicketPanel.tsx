@@ -53,6 +53,16 @@ function Ladder({ s }: { s: Signal }) {
   marks.push({ p: s.entry, label: "Entry", cls: "text-text" });
   if (s.stop != null) marks.push({ p: s.stop, label: "Stop", cls: "text-muted" });
 
+  // Lines sit at the true price; labels are nudged apart so none overlap.
+  const GAP = 9;
+  const labels = marks.map((m) => ({ ...m, at: y(m.p) })).sort((a, b) => a.at - b.at);
+  for (let i = 1; i < labels.length; i++) labels[i].at = Math.max(labels[i].at, labels[i - 1].at + GAP);
+  const over = labels[labels.length - 1].at - 97;
+  if (over > 0) {
+    labels[labels.length - 1].at -= over;
+    for (let i = labels.length - 2; i >= 0; i--) labels[i].at = Math.min(labels[i].at, labels[i + 1].at - GAP);
+  }
+
   return (
     <div className="relative h-56 w-full" aria-hidden="true">
       <div className="absolute inset-y-0 left-0 w-10 rounded-sm bg-raised" />
@@ -69,11 +79,11 @@ function Ladder({ s }: { s: Signal }) {
         />
       )}
       {marks.map((m) => (
-        <div key={m.label} className="absolute right-0 left-0 flex items-center" style={{ top: `${y(m.p)}%` }}>
-          <div className={`h-px w-12 ${m.label === "Entry" ? "h-0.5 bg-text" : "bg-line-strong"}`} />
-          <div className={`num -translate-y-px pl-2 text-xs ${m.cls}`}>
-            <span className="font-semibold">{m.label}</span> {fmtPrice(m.p)}
-          </div>
+        <div key={m.label} className={`absolute left-0 w-12 ${m.label === "Entry" ? "h-0.5 bg-text" : "h-px bg-line-strong"}`} style={{ top: `${y(m.p)}%` }} />
+      ))}
+      {labels.map((m) => (
+        <div key={m.label} className={`num absolute left-14 -translate-y-1/2 text-xs whitespace-nowrap ${m.cls}`} style={{ top: `${m.at}%` }}>
+          <span className="font-semibold">{m.label}</span>
         </div>
       ))}
       {s.lastPrice != null && (
@@ -133,6 +143,8 @@ export function TicketPanel({
   const reasons = s.analytics.reasons ?? [];
   const a = s.analytics;
   const dca = s.strategy === STRATEGY;
+  // Only the buy and profit-taking phases have a price level worth a bar.
+  const level = !dca ? "Model confidence" : !a.phase ? null : s.action === "BUY" ? "How cheap it is" : s.side === "sell" && s.confidence !== 50 ? "How expensive it is" : null;
 
   return (
     <aside className="rounded-lg border border-line bg-panel" aria-label={`Trade ticket for ${s.symbol}`}>
@@ -154,12 +166,12 @@ export function TicketPanel({
         </span>
       </div>
 
-      <div className="border-b border-line px-4 py-4">
+      <div className={level ? "border-b border-line px-4 py-4" : "hidden"}>
         <div className="flex items-baseline justify-between">
-          <span className="text-sm text-muted">{dca ? "Value score" : "Model confidence"}</span>
+          <span className="text-sm text-muted">{level}</span>
           <span className="num">
             <span className="expanded text-2xl font-semibold">{fmtNum(s.confidence, 0)}</span>
-            <span className="text-muted"> / 100, {grade.toLowerCase()}</span>
+            <span className="text-muted"> / 100{dca ? "" : `, ${grade.toLowerCase()}`}</span>
           </span>
         </div>
         <div className="mt-2 h-1.5 rounded-full bg-line">
@@ -183,7 +195,7 @@ export function TicketPanel({
       <div className="border-b border-line px-4 py-4">
         <h3 className="text-sm font-semibold">When to trade</h3>
         <div className="mt-1 text-sm">
-          <Row label={dca ? "Phase began" : "Signal issued"} value={fmtDate(s.validFrom, true)} sub={relTime(s.validFrom, now)} />
+          <Row label={dca ? "Phase began" : "Signal issued"} value={fmtDate(s.validFrom, !dca)} sub={relTime(s.validFrom, now)} />
           <Row label="Hold for" value={s.holdLabel} />
           {dca ? (
             <Row label="Price at last close" value={fmtPrice(s.entry)} />
@@ -196,7 +208,7 @@ export function TicketPanel({
       <div className="border-b border-line px-4 py-4">
         <div className="flex items-baseline justify-between">
           <h3 className="text-sm font-semibold">{dca ? "What to do each week" : "Your position"}</h3>
-          <button onClick={onOpenSettings} className={dca ? "hidden" : "text-xs text-muted underline decoration-line-strong underline-offset-4 hover:text-text"}>
+          <button onClick={onOpenSettings} className={dca ? "hidden" : "text-xs text-muted underline decoration-line-strong underline-offset-4 hover:text-text py-1"}>
             Change capital
           </button>
         </div>
@@ -238,7 +250,7 @@ export function TicketPanel({
         ) : (
           <p className="mt-2 text-sm text-muted">The model gave no written reasons for this signal.</p>
         )}
-        <div className="mt-3 grid grid-cols-2 gap-x-4 text-sm">
+        <div className="mt-3 grid gap-x-6 text-sm sm:grid-cols-2 xl:grid-cols-1">
           {a.rank != null && <Row label="Model rank" value={a.rankOf ? `${a.rank} of ${a.rankOf}` : String(a.rank)} />}
           {a.expectedUpsidePct != null && <Row label="Expected upside" value={fmtPct(a.expectedUpsidePct, 1, true)} tone="text-buy" />}
           {a.expectedDrawdownPct != null && <Row label="Expected dip" value={fmtPct(-Math.abs(a.expectedDrawdownPct), 1)} tone="text-sell" />}

@@ -34,14 +34,20 @@ export function SettingsDrawer({ settings, onClose }: { settings: TraderSettings
   const first = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    first.current?.focus();
+    // On phones, focusing at once would throw the keyboard over the form.
+    if (window.matchMedia("(pointer: fine)").matches) first.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const num = (k: keyof TraderSettings) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm({ ...form, [k]: e.target.value === "" ? 0 : Number(e.target.value) });
+  // Fields hold what was typed, so one can be cleared and retyped.
+  const [text, setText] = useState<Partial<Record<keyof TraderSettings, string>>>({});
+  const num = (k: keyof TraderSettings) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setText({ ...text, [k]: e.target.value });
+    if (e.target.value !== "") setForm({ ...form, [k]: Number(e.target.value) });
+  };
+  const shown = (k: keyof TraderSettings) => text[k] ?? String(form[k]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -58,7 +64,7 @@ export function SettingsDrawer({ settings, onClose }: { settings: TraderSettings
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-ink/70" onClick={onClose}>
+    <div className="overlay z-40 flex justify-end bg-ink/70" onClick={onClose}>
       <form
         role="dialog"
         aria-modal="true"
@@ -67,26 +73,31 @@ export function SettingsDrawer({ settings, onClose }: { settings: TraderSettings
         onSubmit={onSubmit}
         className="scrollbar-thin h-full w-full max-w-md overflow-y-auto border-l border-line bg-panel px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6"
       >
-        <h2 id="settings-title" className="text-xl font-semibold">
-          Capital and risk
-        </h2>
+        <div className="flex items-start justify-between">
+          <h2 id="settings-title" className="text-xl font-semibold">
+            Capital and risk
+          </h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="-mt-2 -mr-2 grid h-10 w-10 place-items-center text-muted hover:text-text">
+            ✕
+          </button>
+        </div>
         <p className="mt-1 text-sm text-muted">Every position size on the desk is worked out from these numbers.</p>
 
         <div className="mt-6 space-y-5">
           <Field label="Trading capital in USD" hint="Used for Deriv, US stocks and crypto (USDT).">
-            <input ref={first} type="number" min={0} step="any" value={form.capitalUsd} onChange={num("capitalUsd")} className={inputCls} />
+            <input ref={first} type="number" inputMode="decimal" required min={0} step="any" value={shown("capitalUsd")} onChange={num("capitalUsd")} className={inputCls} />
           </Field>
           <Field label="Trading capital in KES" hint="Used for NSE Kenya.">
-            <input type="number" min={0} step="any" value={form.capitalKes} onChange={num("capitalKes")} className={inputCls} />
+            <input type="number" inputMode="decimal" required min={0} step="any" value={shown("capitalKes")} onChange={num("capitalKes")} className={inputCls} />
           </Field>
           <Field label="Risk per trade, % of capital" hint="The most you lose if the stop is hit. Professionals usually keep this at 0.5–2%.">
-            <input type="number" min={0.1} max={10} step={0.1} value={form.riskPct} onChange={num("riskPct")} className={inputCls} />
+            <input type="number" inputMode="decimal" required min={0.1} max={10} step={0.1} value={shown("riskPct")} onChange={num("riskPct")} className={inputCls} />
           </Field>
           <Field label="Largest position, % of capital" hint="Caps any single trade, even when the stop is very tight.">
-            <input type="number" min={1} max={100} step={1} value={form.maxPositionPct} onChange={num("maxPositionPct")} className={inputCls} />
+            <input type="number" inputMode="decimal" required min={1} max={100} step={1} value={shown("maxPositionPct")} onChange={num("maxPositionPct")} className={inputCls} />
           </Field>
           <Field label="Deriv multiplier" hint="Set the multiplier you trade with to see your stake instead of full exposure. Leave at 1 if you don't use multipliers.">
-            <input type="number" min={1} max={2000} step={1} value={form.derivMultiplier} onChange={num("derivMultiplier")} className={inputCls} />
+            <input type="number" inputMode="decimal" required min={1} max={2000} step={1} value={shown("derivMultiplier")} onChange={num("derivMultiplier")} className={inputCls} />
           </Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Open on market">

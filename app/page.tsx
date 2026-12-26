@@ -12,7 +12,7 @@ export default function Home() {
 
   if (isLoading || (isAuthenticated && me === undefined)) {
     return (
-      <main className="grid min-h-screen place-items-center text-muted" aria-busy="true">
+      <main className="grid min-h-dvh place-items-center text-muted" aria-busy="true">
         Loading your desk…
       </main>
     );

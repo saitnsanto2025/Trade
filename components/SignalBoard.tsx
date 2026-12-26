@@ -1,11 +1,16 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { MARKET_LABEL, TIMEFRAMES, fmtDate, fmtMoney, fmtNum, fmtPrice, relTime } from "@/lib/format";
 import { sizePosition, type TraderSettings } from "@/lib/sizing";
 import { actionLabel, sideStyle } from "./TicketPanel";
 import { STRATEGY } from "@/lib/cycle/signal";
 import type { Signal } from "./types";
 
+type Kind = "all" | "buy" | "sell" | "wait";
+const kindOf = (s: Signal): Kind => (s.action === "BUY" ? "buy" : s.side === "sell" ? "sell" : "wait");
+/** The bar only means something for a model's confidence, or a phase with a price level. */
+const hasScore = (s: Signal) => s.strategy !== STRATEGY || s.confidence > 0 && s.confidence !== 50;
 const HORIZON_LABEL: Record<string, string> = Object.fromEntries(TIMEFRAMES.map((t) => [t.key, t.label]));
 
 export function SignalBoard({
@@ -28,32 +33,70 @@ export function SignalBoard({
   marketLabel: string;
 }) {
   const tf = TIMEFRAMES.find((t) => t.key === timeframe);
-  const buys = signals?.filter((s) => s.action === "BUY").length ?? 0;
-  const sells = signals?.filter((s) => s.side === "sell").length ?? 0;
+  const [kind, setKind] = useState<Kind>("all");
+  const [find, setFind] = useState("");
+  // On phones, keep the box at the top while typing so matches show above the keyboard.
+  const box = useRef<HTMLInputElement>(null);
+  const lift = () => {
+    if (window.innerWidth < 1024 && document.activeElement === box.current) box.current?.scrollIntoView({ block: "start" });
+  };
+  useEffect(() => {
+    if (find) lift();
+  }, [find]);
+  const count = (k: Kind) => signals?.filter((s) => kindOf(s) === k).length ?? 0;
+  const q = find.trim().toLowerCase();
+  const list = (signals ?? []).filter(
+    (s) => (kind === "all" || kindOf(s) === kind) && (!q || s.symbol.toLowerCase().includes(q) || (s.name ?? "").toLowerCase().includes(q)),
+  );
 
   return (
-    <section className="rounded-lg border border-line bg-panel" aria-label="Signals">
+    <section className={`rounded-lg border border-line bg-panel ${q ? "max-lg:min-h-dvh" : ""}`} aria-label="Signals">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
           <h2 className="font-semibold">Signals in {marketLabel.toLowerCase() === "all markets" ? "all markets" : marketLabel}</h2>
-          <p className="num text-sm text-muted">
-            {signals ? (
-              <>
-                <span className="text-buy">{buys} to buy</span>, <span className="text-sell">{sells} to sell or avoid</span>,{" "}
-                {signals.length - buys - sells} to hold or wait
-              </>
-            ) : (
-              "Loading…"
-            )}
-          </p>
+          {!signals && <p className="text-sm text-muted">Loading…</p>}
         </div>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input type="checkbox" checked={!allHorizons} onChange={onToggleHorizons} className="h-4 w-4 accent-[#c8a24a]" />
+        <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" checked={!allHorizons} onChange={onToggleHorizons} className="h-5 w-5 accent-[#c8a24a]" />
           Only trades held about {tf?.long ?? timeframe}
         </label>
       </div>
 
-      {signals && signals.length === 0 ? (
+      {signals && signals.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <div role="radiogroup" aria-label="Show" className="num grid w-full grid-cols-4 gap-1 rounded-md border border-line bg-ink p-0.5 text-sm sm:w-auto">
+            {([["all", "All", signals.length], ["buy", "Buy", count("buy")], ["sell", "Sell", count("sell")], ["wait", "Wait", count("wait")]] as const).map(([k, label, n]) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={kind === k}
+                title={k === "sell" ? "Sell or avoid" : k === "wait" ? "Hold or wait" : undefined}
+                onClick={() => setKind(k)}
+                className={`h-9 rounded px-2 font-semibold sm:px-4 ${kind === k ? "bg-raised text-text" : "text-muted"}`}
+              >
+                {label} <span className={k === "buy" ? "text-buy" : k === "sell" ? "text-sell" : "text-muted"}>{n}</span>
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            ref={box}
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            onFocus={() => setTimeout(lift, 300)}
+            placeholder="Find a stock or coin"
+            aria-label="Find a stock or coin"
+            className="h-10 w-full scroll-mt-3 rounded-md border border-line bg-ink px-3 outline-none focus:border-brass sm:w-56"
+          />
+        </div>
+      )}
+
+      {signals && signals.length > 0 && !list.length ? (
+        <p className="px-6 py-10 text-center text-sm text-muted">
+          Nothing matches.{" "}
+          <button className="py-1 underline underline-offset-4 hover:text-text" onClick={() => { setKind("all"); setFind(""); }}>Show everything</button>
+        </p>
+      ) : signals && signals.length === 0 ? (
         <div className="px-6 py-12 text-center">
           <p className="font-semibold">No live signals here right now</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted">
@@ -65,7 +108,7 @@ export function SignalBoard({
       ) : (
         <>
         <ul className="divide-y divide-line/60 md:hidden">
-          {(signals ?? []).map((s) => {
+          {list.map((s) => {
             const st = sideStyle(s.side);
             const size = sizePosition(s, settings);
             const selected = s.id === selectedId;
@@ -79,8 +122,8 @@ export function SignalBoard({
                   <div className="flex items-center gap-2">
                     <span className={`rounded px-2 py-0.5 text-xs font-bold ${st.solid}`}>{actionLabel(s)}</span>
                     <span className="font-semibold">{s.symbol}</span>
-                    <span className="text-xs text-muted">{MARKET_LABEL[s.market]}</span>
-                    <span className={`ml-auto text-xs font-semibold ${s.validated ? "text-buy" : "text-brass"}`}>
+                    <span className="min-w-0 truncate text-xs text-muted">{s.name && s.name !== s.symbol ? s.name : MARKET_LABEL[s.market]}</span>
+                    <span className={`ml-auto shrink-0 text-xs font-semibold ${s.validated ? "text-buy" : "text-brass"}`}>
                       {s.validated ? "Validated" : "Paper"}
                     </span>
                   </div>
@@ -104,11 +147,13 @@ export function SignalBoard({
                     </div>
                   </div>
                   )}
-                  <div className="num mt-2 flex justify-between text-xs text-muted">
+                  <div className="num mt-2 flex justify-between gap-3 text-xs text-muted">
                     <span>
-                      {s.holdLabel}, confidence {fmtNum(s.confidence, 0)}
+                      {s.strategy === STRATEGY
+                        ? `Weekly DCA plan, last close ${fmtPrice(s.entry)}`
+                        : `${s.strategy}, hold ${s.holdLabel}, confidence ${fmtNum(s.confidence, 0)}`}
                     </span>
-                    <span className="text-text">{size.ok ? fmtMoney(size.stake ?? size.notional, size.currency) : ""}</span>
+                    <span className="shrink-0 text-text">{size.ok ? fmtMoney(size.stake ?? size.notional, size.currency) : ""}</span>
                   </div>
                 </button>
               </li>
@@ -126,14 +171,14 @@ export function SignalBoard({
                 <th className="px-2 py-2 text-right font-medium">Stop</th>
                 <th className="px-2 py-2 text-right font-medium">Target</th>
                 <th className="px-2 py-2 text-right font-medium">Reward : risk</th>
-                <th className="px-2 py-2 font-medium">Confidence</th>
+                <th className="px-2 py-2 font-medium">Score</th>
                 <th className="px-2 py-2 text-right font-medium">Amount to enter</th>
                 <th className="px-2 py-2 font-medium">Exit by</th>
                 <th className="py-2 pr-4 pl-2 font-medium">Status</th>
               </tr>
             </thead>
             <tbody>
-              {(signals ?? []).map((s) => {
+              {list.map((s) => {
                 const st = sideStyle(s.side);
                 const size = sizePosition(s, settings);
                 const selected = s.id === selectedId;
@@ -159,11 +204,11 @@ export function SignalBoard({
                     </td>
                     <td className="px-2 py-2.5">
                       <div className="font-semibold">{s.symbol}</div>
-                      <div className="text-xs text-muted">{MARKET_LABEL[s.market]}</div>
+                      <div className="text-xs text-muted">{s.name && s.name !== s.symbol ? s.name : MARKET_LABEL[s.market]}</div>
                     </td>
                     <td className="px-2 py-2.5">
                       <div>{s.holdLabel}</div>
-                      <div className="text-xs text-muted">{HORIZON_LABEL[s.horizon]} horizon</div>
+                      <div className="text-xs text-muted">{s.strategy === STRATEGY ? "DCA cycle" : `${HORIZON_LABEL[s.horizon]} horizon`}</div>
                     </td>
                     <td className="num px-2 py-2.5 text-right">{fmtPrice(s.entry)}</td>
                     {s.strategy === STRATEGY ? (
@@ -179,7 +224,7 @@ export function SignalBoard({
                       </>
                     )}
                     <td className="px-2 py-2.5">
-                      <div className="flex items-center gap-2">
+                      <div className={hasScore(s) ? "flex items-center gap-2" : "hidden"}>
                         <div className="h-1.5 w-16 rounded-full bg-line">
                           <div className={`h-full rounded-full ${s.side === "sell" ? "bg-sell" : "bg-buy"}`} style={{ width: `${s.confidence}%` }} />
                         </div>

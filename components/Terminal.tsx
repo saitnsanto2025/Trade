@@ -2,7 +2,7 @@
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useQuery } from "convex/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL, TIMEFRAMES, fmtNum } from "@/lib/format";
 import { useInstall } from "@/lib/pwa";
@@ -79,8 +79,14 @@ function Chips<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  // Bring the chosen chip into view when the market changes from elsewhere.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current?.querySelector<HTMLElement>("[aria-checked=true]");
+    if (row.current && el) row.current.scrollTo({ left: el.offsetLeft - (row.current.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
+  }, [value]);
   return (
-    <div role="radiogroup" aria-label={label} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+    <div ref={row} role="radiogroup" aria-label={label} className="no-scrollbar relative -mx-4 flex gap-2 overflow-x-auto px-4">
       {options.map((o) => (
         <button
           key={o.key}
@@ -144,10 +150,34 @@ export function Terminal({ me }: { me: Me }) {
     instruments?.[0]?.key ??
     null;
 
-  // Each phone tab starts at the top.
+  // Each phone tab keeps its own place, so going back to a long list doesn't
+  // start it again. A newly chosen signal always opens at the top.
+  const scroller = useRef<HTMLDivElement>(null);
+  const places = useRef<Partial<Record<Tab, number>>>({});
+  const goTo = (t: Tab, fresh = false) => {
+    if (t === tab && view === "desk") {
+      scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    if (view === "desk") places.current[tab] = scroller.current?.scrollTop ?? 0;
+    if (fresh) places.current[t] = 0;
+    setView("desk");
+    setTab(t);
+  };
+  useLayoutEffect(() => {
+    scroller.current?.scrollTo({ top: view === "desk" ? (places.current[tab] ?? 0) : 0 });
+  }, [tab, view]);
+
+  // iPhones push the whole page up to show a field above the keyboard and
+  // don't always put it back.
   useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [tab]);
+    const settle = () => setTimeout(() => {
+      const el = document.activeElement;
+      if (window.innerWidth < 1024 && !el?.matches("input, select, textarea")) window.scrollTo(0, 0);
+    }, 50);
+    document.addEventListener("focusout", settle);
+    return () => document.removeEventListener("focusout", settle);
+  }, []);
 
   const isAdmin = me.role === "admin" || me.role === "superadmin";
   const s = me.settings;
@@ -157,14 +187,14 @@ export function Terminal({ me }: { me: Me }) {
     setMarket(m);
     setSelectedId(null);
     setInstrumentKey(null);
+    places.current = {};
   };
   const openTarget = (t: OpenTarget) => {
-    setView("desk");
     setMarket(t.market);
     setAllHorizons(true);
     setInstrumentKey(null);
     setSelectedId(t.signalId);
-    setTab(t.signalId ? "trade" : "signals");
+    goTo(t.signalId ? "trade" : "signals", true);
   };
   const show = (...tabs: Tab[]) => (tabs.includes(tab) ? "block" : "hidden lg:block");
 
@@ -176,10 +206,10 @@ export function Terminal({ me }: { me: Me }) {
   };
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-line bg-ink/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+    <div className="desk lg:min-h-screen">
+      <header className="z-20 shrink-0 border-b border-line bg-ink pt-[env(safe-area-inset-top)] lg:sticky lg:top-0">
         <div className="mx-auto flex max-w-[1600px] items-center gap-x-4 gap-y-3 px-4 py-2.5 lg:px-6 lg:py-3 xl:flex-wrap xl:gap-x-6">
-          <button onClick={() => setView("desk")} className="expanded text-base font-semibold text-brass">
+          <button onClick={() => setView("desk")} className="expanded -my-2 py-2 text-base font-semibold text-brass">
             Trade Desk
           </button>
           {view === "desk" && (
@@ -238,14 +268,15 @@ export function Terminal({ me }: { me: Me }) {
         </div>
       </header>
 
+      <div ref={scroller} data-scroll className="desk-scroll">
       {view === "access" ? (
-        <div className="pb-24 lg:pb-0">
+        <div>
           <AccessPanel myRole={me.role} myEmail={me.email} />
         </div>
       ) : (
-        <main className="mx-auto max-w-[1600px] space-y-4 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:space-y-5 lg:px-6 lg:py-5">
+        <main className="mx-auto max-w-[1600px] space-y-4 px-4 pt-4 pb-6 lg:space-y-5 lg:px-6 lg:py-5">
           {/* Phone filters: market chips on every tab; timeframe chips on Trade, and on Signals when filtering by horizon. */}
-          <div className="space-y-2 lg:hidden">
+          <div className={`space-y-2 lg:hidden ${tab === "plan" ? "hidden" : ""}`}>
             {tab !== "plan" && <Chips label="Market" value={market} onChange={pickMarket} options={marketOptions} />}
             {(tab === "trade" || (tab === "signals" && !allHorizons)) && (
               <Chips label="Timeframe" value={timeframe} onChange={onTimeframe} options={tfOptions} />
@@ -290,7 +321,7 @@ export function Terminal({ me }: { me: Me }) {
               onSelect={(sig) => {
                 setSelectedId(sig.id);
                 setInstrumentKey(sig.instrumentKey);
-                setTab("trade");
+                goTo("trade", true);
               }}
               settings={s}
               timeframe={timeframe}
@@ -323,11 +354,12 @@ export function Terminal({ me }: { me: Me }) {
           </footer>
         </main>
       )}
+      </div>
 
       {/* Phone and tablet tab bar */}
       <nav
         aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="z-20 shrink-0 border-t border-line bg-ink pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <div className="mx-auto grid max-w-xl grid-cols-5">
           {(Object.keys(TAB_LABEL) as Tab[]).map((t) => {
@@ -335,10 +367,7 @@ export function Terminal({ me }: { me: Me }) {
             return (
               <button
                 key={t}
-                onClick={() => {
-                  setView("desk");
-                  setTab(t);
-                }}
+                onClick={() => goTo(t)}
                 aria-current={active ? "page" : undefined}
                 className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
                   active ? "text-brass" : "text-muted"
