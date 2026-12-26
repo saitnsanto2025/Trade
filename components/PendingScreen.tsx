@@ -6,7 +6,7 @@ export function PendingScreen({ email, status }: { email: string | null; status:
   const { signOut } = useAuthActions();
   const revoked = status === "revoked";
   return (
-    <main className="grid min-h-screen place-items-center px-6">
+    <main className="grid min-h-dvh place-items-center px-6">
       <div className="max-w-md">
         <div className="expanded text-sm font-semibold text-brass">Trade Desk</div>
         <h1 className="mt-6 text-3xl font-semibold">{revoked ? "Your access was removed" : "Waiting for approval"}</h1>

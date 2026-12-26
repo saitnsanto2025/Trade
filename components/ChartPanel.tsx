@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL, TIMEFRAMES, fmtPct, fmtPrice, relTime } from "@/lib/format";
 import { aggregate, atrPct, rsi, trendLabel, volatilityPct, type Candle } from "@/lib/indicators";
+import { STRATEGY } from "@/lib/cycle/signal";
 import { PriceChart, type Level } from "./PriceChart";
 import type { Instrument, Signal } from "./types";
 
@@ -45,7 +46,8 @@ export function ChartPanel({
 
   const levels: Level[] = useMemo(() => {
     if (!signal) return [];
-    const out: Level[] = [{ price: signal.entry, label: "Entry", kind: "entry" }];
+    // A DCA plan has no entry price: it only carries the last close, already on the chart.
+    const out: Level[] = signal.strategy === STRATEGY ? [] : [{ price: signal.entry, label: "Entry", kind: "entry" }];
     if (signal.stop != null) out.push({ price: signal.stop, label: "Stop", kind: "stop" });
     if (signal.target1 != null) out.push({ price: signal.target1, label: "TP1", kind: "target" });
     if (signal.target2 != null) out.push({ price: signal.target2, label: "TP2", kind: "target" });
@@ -79,7 +81,7 @@ export function ChartPanel({
             id="instrument"
             value={instrumentKey ?? ""}
             onChange={(e) => onInstrument(e.target.value)}
-            className="max-w-[60vw] truncate rounded-md border border-line bg-raised px-2 py-1 text-lg font-semibold outline-none focus:border-brass sm:max-w-full"
+            className="max-w-full truncate rounded-md border border-line bg-raised px-2 py-1.5 text-lg font-semibold outline-none focus:border-brass sm:max-w-full"
           >
             {!instrumentKey && <option value="">No instruments yet</option>}
             {["deriv", "us", "nse", "crypto"].map((m) => {
@@ -98,7 +100,7 @@ export function ChartPanel({
           </select>
         </div>
         {inst && (
-          <div className="ml-auto text-right">
+          <div className="w-full sm:ml-auto sm:w-auto sm:text-right">
             <div className="num expanded text-2xl font-semibold">
               {fmtPrice(inst.lastPrice)} <span className="text-sm font-normal text-muted">{inst.currency}</span>
             </div>

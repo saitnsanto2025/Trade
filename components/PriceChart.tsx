@@ -12,6 +12,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
+import { fmtPrice } from "@/lib/format";
 import { sma, type Candle } from "@/lib/indicators";
 
 export type Level = { price: number; label: string; kind: "entry" | "stop" | "target" };
@@ -53,6 +54,9 @@ export function PriceChart({
         fontSize: 11,
         attributionLogo: false,
       },
+      localization: { priceFormatter: (p: number) => fmtPrice(p) },
+      // Let a finger scroll the page over the chart; pinch and sideways drags still work.
+      handleScroll: { vertTouchDrag: false },
       grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
       rightPriceScale: { borderColor: COLORS.border },
       timeScale: { borderColor: COLORS.border, timeVisible: intraday, secondsVisible: false },
@@ -143,8 +147,20 @@ export function PriceChart({
       });
     }
 
+    // The chart is often built while its tab is hidden and has no width. Fit the
+    // bars again whenever it gains or changes width, or they stay squeezed.
+    let width = 0;
+    const fit = new ResizeObserver(([e]) => {
+      const w = Math.round(e.contentRect.width);
+      if (w && w !== width) {
+        width = w;
+        requestAnimationFrame(() => chartRef.current === chart && chart.timeScale().fitContent());
+      }
+    });
+    fit.observe(box.current);
     chart.timeScale().fitContent();
     return () => {
+      fit.disconnect();
       chart.remove();
       chartRef.current = null;
     };

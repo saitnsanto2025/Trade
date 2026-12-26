@@ -68,7 +68,7 @@ export function StockEvidenceView({ market, data }: { market: "us" | "nse"; data
             </table>
           </div>
           {t.length > 6 && (
-            <button onClick={() => setAll(!all)} className="mt-3 text-sm text-muted underline decoration-line-strong underline-offset-4 hover:text-text">
+            <button onClick={() => setAll(!all)} className="mt-2 py-2 text-sm text-muted underline decoration-line-strong underline-offset-4 hover:text-text">
               {all ? "Show the best and worst three" : `Show all ${t.length}, best to worst`}
             </button>
           )}

@@ -26,7 +26,7 @@ const MONTHS_LONG = [
 
 function Arrow({ dir, onClick, label }: { dir: "prev" | "next"; onClick: () => void; label: string }) {
   return (
-    <button onClick={onClick} aria-label={label} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-raised hover:text-text">
+    <button onClick={onClick} aria-label={label} className="grid h-10 w-10 place-items-center rounded-md text-muted hover:bg-raised hover:text-text">
       <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
         <path d={dir === "prev" ? "M9 2 4 7l5 5" : "m5 2 5 5-5 5"} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -111,8 +111,8 @@ export function PerformanceCalendar({ market, settings }: { market: string; sett
                   ["compounding", "Running balance"],
                 ] as const
               ).map(([k, label]) => (
-                <label key={k} className="flex cursor-pointer items-center gap-1.5">
-                  <input type="radio" name="cal-sizing" checked={sizing === k} onChange={() => setSizing(k)} className="accent-[#c8a24a]" />
+                <label key={k} className="flex min-h-9 cursor-pointer items-center gap-1.5">
+                  <input type="radio" name="cal-sizing" checked={sizing === k} onChange={() => setSizing(k)} className="h-4 w-4 accent-[#c8a24a]" />
                   {label}
                 </label>
               ))}
@@ -165,14 +165,14 @@ export function PerformanceCalendar({ market, settings }: { market: string; sett
             <span className="text-buy">{summary.green}</span> / <span className="text-sell">{summary.red}</span>
           </div>
         </div>
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <div className="text-xs text-muted">Best / worst</div>
           <div className="text-lg font-semibold">
             {summary.best ? (
               <>
-                <span className="block text-buy sm:inline">{fmt(summary.best.value)}</span>
-                <span className="hidden text-faint sm:inline"> / </span>
-                <span className="block text-sell sm:inline">{fmt(summary.worst!.value)}</span>
+                <span className="text-buy">{fmt(summary.best.value)}</span>
+                <span className="text-faint"> / </span>
+                <span className="text-sell">{fmt(summary.worst!.value)}</span>
               </>
             ) : (
               "—"

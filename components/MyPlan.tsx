@@ -21,7 +21,7 @@ export type PlanActions = {
 const input = "num h-10 w-full rounded-md border border-line bg-ink px-2.5 outline-none focus:border-brass";
 const primary = "h-10 rounded-md bg-brass px-4 text-sm font-semibold text-ink disabled:opacity-50";
 const quiet = "h-10 rounded-md border border-line px-4 text-sm font-semibold hover:border-line-strong";
-const textLink = "text-muted underline decoration-line-strong underline-offset-4 hover:text-text";
+const textLink = "py-1.5 text-muted underline decoration-line-strong underline-offset-4 hover:text-text";
 const message = (e: unknown) => (e instanceof Error ? e.message.replace(/^[\s\S]*Uncaught Error: /, "").split("\n")[0] : String(e));
 const short = (s: string) => s.replace("USDT", "");
 
@@ -238,7 +238,7 @@ function PlanCard({ p, act }: { p: PlanRow; act: PlanActions }) {
           {!p.done && o && !nothing && <button className={primary} onClick={() => setRecording(o.sell > 0 ? "sell" : "buy")}>I did this</button>}
           {!p.done && (
             <button className={nothing || !o ? primary : quiet} disabled={busy} onClick={() => void run(skip)}>
-              {nothing || !o ? "Done" : "Skip this week"}
+              {nothing || !o ? "Done" : "Skip"}
             </button>
           )}
           <button className={quiet} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide details" : "Details"}</button>
@@ -250,7 +250,7 @@ function PlanCard({ p, act }: { p: PlanRow; act: PlanActions }) {
         <div><dt className="text-xs text-muted">Put in</dt><dd className="font-semibold">{fmtNum(p.putIn, 2)}</dd></div>
         <div>
           <dt className="text-xs text-muted">Worth now</dt>
-          <dd className="font-semibold">{fmtNum(worth, 2)} {gain != null && <span className={gain >= 0 ? "text-buy" : "text-sell"}>{fmtPct(gain, 1, true)}</span>}</dd>
+          <dd className="font-semibold">{fmtNum(worth, 2)} {gain != null && Math.abs(gain) >= 0.05 && <span className={gain > 0 ? "text-buy" : "text-sell"}>{fmtPct(gain, 1, true)}</span>}</dd>
         </div>
         <div><dt className="text-xs text-muted">Cash reserve</dt><dd className="font-semibold">{fmtNum(p.cash, 2)}</dd></div>
       </dl>
@@ -322,7 +322,7 @@ export function MyPlanView({ plans, choices, act }: { plans: PlanRow[] | null; c
         <div>
           <h2 className="font-semibold">My DCA plan</h2>
           {[...totals].map(([c, t]) => (
-            <p key={c} className="num text-sm text-muted">{fmtMoney(t.putIn, c)} put in, worth {fmtMoney(t.worth, c)}, of which {fmtMoney(t.cash, c)} is cash</p>
+            <p key={c} className="num text-sm text-muted">Worth <b className="font-semibold text-text">{fmtMoney(t.worth, c)}</b> from {fmtNum(t.putIn, 2)} put in</p>
           ))}
         </div>
         {!adding && plans.length > 0 && <button className={quiet} onClick={() => setAdding(true)}>Add a plan</button>}

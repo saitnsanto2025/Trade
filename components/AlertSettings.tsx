@@ -16,8 +16,16 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
         <span className="block text-sm font-semibold">{label}</span>
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </span>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-4 w-4 accent-[#c8a24a]" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#c8a24a]" />
     </label>
+  );
+}
+
+function Message({ msg }: { msg: { ok: boolean; text: string } }) {
+  return (
+    <p role="status" className={`mt-4 rounded-md border px-3 py-2 text-sm ${msg.ok ? "border-buy/40 bg-buy-soft" : "border-sell/40 bg-sell-soft"}`}>
+      {msg.text}
+    </p>
   );
 }
 
@@ -43,7 +51,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
     minConfidence: number;
   } | null>(null);
   const [push, setPush] = useState<PushState | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; push?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const closeBtn = useRef<HTMLButtonElement>(null);
 
@@ -85,7 +93,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
       });
       setMsg({ ok: true, text: "Alert settings saved." });
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message.split("\n")[0] : String(e) });
+      setMsg({ ok: false, text: e instanceof Error ? e.message.replace(/^[\s\S]*Uncaught Error: /, "").split("\n")[0] : String(e) });
     } finally {
       setBusy(false);
     }
@@ -98,19 +106,20 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
       if (push === "on") {
         const endpoint = await disablePush();
         if (endpoint) await unsubscribe({ endpoint });
-        setMsg({ ok: true, text: "Notifications turned off on this device." });
+        setMsg({ push: true, ok: true, text: "Notifications turned off on this device." });
       } else {
         if (!prefs?.vapidPublicKey) {
-          setMsg({ ok: false, text: "Notifications aren't set up on the server yet. The admin needs to add the VAPID keys in Convex." });
+          setMsg({ push: true, ok: false, text: "Notifications aren't set up on the server yet. The admin needs to add the VAPID keys in Convex." });
           return;
         }
         const sub = await enablePush(prefs.vapidPublicKey);
         await subscribe(sub);
-        setMsg({ ok: true, text: "Notifications turned on. You'll get alerts here even when the app is closed." });
+        setMsg({ push: true, ok: true, text: "Notifications turned on. You'll get alerts here even when the app is closed." });
       }
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       setMsg({
+        push: true,
         ok: false,
         text: m === "denied" ? PUSH_TEXT.denied : m === "dismissed" ? "Notifications weren't turned on." : `Couldn't change notifications: ${m}`,
       });
@@ -121,7 +130,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-ink/70" onClick={onClose}>
+    <div className="overlay z-40 flex justify-end bg-ink/70" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -136,7 +145,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
             </h2>
             <p className="mt-1 text-sm text-muted">Choose the markets you follow and what to be told about.</p>
           </div>
-          <button ref={closeBtn} onClick={onClose} aria-label="Close" className="text-muted hover:text-text">
+          <button ref={closeBtn} onClick={onClose} aria-label="Close" className="-mt-2 -mr-2 grid h-10 w-10 shrink-0 place-items-center text-muted hover:text-text">
             ✕
           </button>
         </div>
@@ -173,7 +182,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
             </fieldset>
 
             <div className="mt-5 divide-y divide-line/60">
-              <Toggle label="New signals" hint="Buy, sell and exit calls with entry, stop and target." checked={current.newSignals} onChange={(v) => set({ newSignals: v })} />
+              <Toggle label="New signals" hint="Buy, sell and exit calls as they come, and DCA changes every Monday." checked={current.newSignals} onChange={(v) => set({ newSignals: v })} />
               <Toggle label="Results" hint="When a signal closes in profit or at a loss." checked={current.outcomes} onChange={(v) => set({ outcomes: v })} />
               <Toggle label="Validation" hint="When a market passes or fails its validation test." checked={current.validation} onChange={(v) => set({ validation: v })} />
             </div>
@@ -201,6 +210,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
             >
               Save alert settings
             </button>
+            {msg && !msg.push && <Message msg={msg} />}
           </>
         )}
 
@@ -230,11 +240,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
           )}
         </section>
 
-        {msg && (
-          <p role="status" className={`mt-5 rounded-md border px-3 py-2 text-sm ${msg.ok ? "border-buy/40 bg-buy-soft" : "border-sell/40 bg-sell-soft"}`}>
-            {msg.text}
-          </p>
-        )}
+        {msg?.push && <Message msg={msg} />}
       </div>
     </div>
   );

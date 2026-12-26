@@ -99,10 +99,10 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
           <ul>
             {pending.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line/60 px-4 py-3 first:border-t-0">
-                <div>
+                <div className="min-w-0 break-words">
                   <div className="font-semibold">{p.name ?? p.email}</div>
                   <div className="text-sm text-muted">
-                    {p.email}, signed up {fmtDate(p.createdAt)}
+                    {p.name && p.name !== p.email ? `${p.email}, signed` : "Signed"} up {fmtDate(p.createdAt)}
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -143,9 +143,9 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
                 const locked = p.role === "superadmin" || self || (p.role === "admin" && !isSuper);
                 return (
                   <tr key={p.id} className="block border-t border-line/60 px-4 py-3 md:table-row md:p-0">
-                    <td className="block md:table-cell md:px-4 md:py-2.5">
+                    <td className="block break-words md:table-cell md:px-4 md:py-2.5">
                       <div className="font-semibold">{p.name ?? p.email}</div>
-                      <div className="text-xs text-muted">{p.email}</div>
+                      {p.name && p.name !== p.email && <div className="text-xs text-muted">{p.email}</div>}
                     </td>
                     <td className="mt-1 inline-block pr-3 text-muted md:mt-0 md:table-cell md:px-2 md:py-2.5 md:text-text">{ROLE_LABEL[p.role]}</td>
                     <td className={`inline-block md:table-cell md:px-2 md:py-2.5 ${STATUS_CLS[p.status]}`}>{STATUS_LABEL[p.status]}</td>
@@ -199,7 +199,7 @@ export function AccessPanel({ myRole, myEmail }: { myRole: string; myEmail: stri
           <ul>
             {data.invites.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 border-t border-line/60 px-4 py-3 first:border-t-0">
-                <div>
+                <div className="min-w-0 break-words">
                   <div className="font-semibold">{i.email}</div>
                   <div className="text-xs text-muted">
                     {ROLE_LABEL[i.role]}, added by {i.invitedBy}

@@ -85,6 +85,25 @@ function CoinCard({ c, active, onPick }: { c: Coin; active: boolean; onPick: () 
   );
 }
 
+/** A titled block. Folded on phones so the signals below stay within reach; always open on large screens. */
+function More({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="-mt-px min-w-0 max-lg:-mx-4 max-lg:border-t max-lg:border-line max-lg:px-4">
+      <h3 className="hidden font-semibold lg:block">{title}</h3>
+      <h3 className="lg:hidden">
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-12 w-full items-center justify-between text-left font-semibold">
+          {title}
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className={`text-muted transition-transform ${open ? "rotate-180" : ""}`}>
+            <path d="m2 5 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </h3>
+      <div className={open ? "pb-5 lg:pb-0" : "hidden lg:block"}>{children}</div>
+    </section>
+  );
+}
+
 /** Last year's price, coloured by what the rules said each day. */
 function History({ c }: { c: Coin }) {
   const h = c.history ?? [];
@@ -111,10 +130,13 @@ function History({ c }: { c: Coin }) {
           />
         ))}
       </svg>
-      <figcaption className="num mt-1 flex flex-wrap justify-between gap-x-4 text-xs text-muted">
-        <span>{fmtDate(h[0].t)}, {fmtPrice(h[0].c)}</span>
-        <span><span className="text-buy">Green</span> buy phases, <span className="text-sell">red</span> sell or stay out. High {fmtPrice(hi)}, low {fmtPrice(lo)}</span>
-        <span>{fmtDate(h[h.length - 1].t)}, {fmtPrice(h[h.length - 1].c)}</span>
+      <figcaption className="num mt-1 text-xs text-muted">
+        <span className="flex justify-between gap-4">
+          <span>{fmtDate(h[0].t)}<br />{fmtPrice(h[0].c)}</span>
+          <span className="text-center">High {fmtPrice(hi)}<br />Low {fmtPrice(lo)}</span>
+          <span className="text-right">{fmtDate(h[h.length - 1].t)}<br />{fmtPrice(h[h.length - 1].c)}</span>
+        </span>
+        <span className="mt-2 block"><span className="text-buy">Green</span> is a buy phase, <span className="text-sell">red</span> is sell or stay out.</span>
       </figcaption>
     </figure>
   );
@@ -123,12 +145,12 @@ function History({ c }: { c: Coin }) {
 function RankBar({ rank }: { rank: number }) {
   return (
     <div className="relative h-1.5 w-14 rounded-full sm:w-24 bg-gradient-to-r from-buy via-line-strong to-sell" aria-hidden="true">
-      <div className="absolute top-1/2 h-3 w-1 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-text" style={{ left: `${rank}%` }} />
+      <div className="absolute top-1/2 h-3 w-1 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-text" style={{ left: `${Math.min(98, Math.max(2, rank))}%` }} />
     </div>
   );
 }
 
-const link = "underline decoration-line-strong underline-offset-4 hover:decoration-brass";
+const link = "inline-block py-1 underline decoration-line-strong underline-offset-4 hover:decoration-brass";
 
 function Indicators({ c }: { c: Coin }) {
   return (
@@ -171,7 +193,6 @@ function Readings({ data, onSave }: { data: CycleData; onSave: (key: string, lab
   const gap = mine != null && btc?.score != null ? Math.abs(mine - btc.score) : null;
   return (
     <div className="min-w-0">
-      <h3 className="font-semibold">Three to check yourself</h3>
       <p className="mt-1 text-sm text-muted">
         These sites have no free data feed. Open the link, then record what the chart shows. Your readings are a second opinion on Bitcoin and don&apos;t change the signal.
       </p>
@@ -213,7 +234,6 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 function Backtest() {
   return (
     <div className="min-w-0">
-      <h3 className="font-semibold">Backtest, 2022 to 2026</h3>
       <p className="mt-1 text-sm text-muted">
         What each 1.00 saved weekly became, after 0.2% costs per trade. Averaged over all seven weekdays, because the day you buy on changes the result; the range is in brackets.
       </p>
@@ -272,16 +292,17 @@ export function CycleView({ data, onSave }: { data: CycleData | null; onSave: (k
             {data.coins.map((c) => <CoinCard key={c.symbol} c={c} active={c.symbol === coin.symbol} onPick={() => setPicked(c.symbol)} />)}
           </div>
           <History c={coin} />
+          <div className="lg:space-y-6 max-lg:-mb-4">
           {coin.indicators.length > 0 && (
-            <div>
-              <h3 className="font-semibold">{coin.name} indicators</h3>
+            <More title={`${coin.name} indicators`}>
               <Indicators c={coin} />
               {coin.symbol !== "BTCUSDT" && <p className="mt-2 text-sm text-muted">The links open the Bitcoin charts from your sheet. {coin.name}&apos;s own numbers are used here.</p>}
-            </div>
+            </More>
           )}
-          <div className="grid gap-8 border-t border-line pt-5 lg:grid-cols-2">
-            <Backtest />
-            <Readings data={data} onSave={onSave} />
+          <div className="grid lg:grid-cols-2 lg:gap-8 lg:border-t lg:border-line lg:pt-5">
+            <More title="Backtest, 2022 to 2026"><Backtest /></More>
+            <More title="Three to check yourself"><Readings data={data} onSave={onSave} /></More>
+          </div>
           </div>
         </div>
       )}

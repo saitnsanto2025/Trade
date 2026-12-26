@@ -5,9 +5,9 @@ import { useState } from "react";
 
 const DESKS = [
   { name: "Deriv", detail: "Intraday scalps on synthetic indices and crypto CFDs" },
-  { name: "US stocks", detail: "Five-session swing trades, filtered by the S&P regime" },
-  { name: "NSE Kenya", detail: "Sixty-session position trades on Nairobi equities" },
-  { name: "Crypto", detail: "Twenty- and ninety-day trades on Binance USDT pairs" },
+  { name: "US stocks", detail: "Weekly buying by market cycle, plus five-session swings" },
+  { name: "NSE Kenya", detail: "Weekly buying by market cycle across every listed company" },
+  { name: "Crypto", detail: "Weekly buying by market cycle for Bitcoin, Ethereum, Solana and Aave" },
 ];
 
 export function AuthScreen() {
@@ -39,11 +39,11 @@ export function AuthScreen() {
   }
 
   return (
-    <main className="min-h-screen lg:grid lg:grid-cols-[1.1fr_1fr]">
-      <section className="flex flex-col justify-between border-line px-8 py-10 lg:border-r lg:px-14 lg:py-14">
-        <div className="expanded text-sm font-semibold tracking-wide text-brass">Trade Desk</div>
-        <div className="my-14 max-w-xl">
-          <h1 className="expanded text-4xl leading-[1.1] font-semibold text-balance lg:text-5xl">
+    <main className="flex min-h-dvh flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:grid lg:grid-cols-[1.1fr_1fr]">
+      <section className="order-2 flex flex-col justify-between border-line px-6 py-10 sm:px-8 lg:order-none lg:border-r lg:px-14 lg:py-14">
+        <div className="expanded hidden text-sm font-semibold tracking-wide text-brass lg:block">Trade Desk</div>
+        <div className="mb-10 max-w-xl lg:my-14">
+          <h1 className="expanded text-2xl sm:text-4xl leading-[1.1] font-semibold text-balance lg:text-5xl">
             Every market you trade, with the entry, the stop and the size already worked out.
           </h1>
           <p className="mt-6 max-w-md text-base text-muted">
@@ -61,7 +61,9 @@ export function AuthScreen() {
         </ul>
       </section>
 
-      <section className="flex items-center px-8 py-12 lg:px-16">
+      <section className="flex flex-col justify-center border-b border-line px-6 py-10 sm:px-8 lg:border-b-0 lg:px-16">
+        {/* Phones: signing in comes first, the introduction below it. */}
+        <div className="expanded mb-8 text-lg font-semibold text-brass lg:hidden">Trade Desk</div>
         <form onSubmit={onSubmit} className="w-full max-w-sm" aria-describedby={error ? "auth-error" : undefined}>
           <h2 className="text-2xl font-semibold">{mode === "signIn" ? "Sign in" : "Request access"}</h2>
           <p className="mt-2 text-sm text-muted">

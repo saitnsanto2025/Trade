@@ -106,6 +106,39 @@ body {
   }
 }
 
+/*
+ * Phones and tablets: the desk is a fixed-height column whose middle scrolls,
+ * so the top bar and tab bar are ordinary parts of the page. Pinning them with
+ * position: fixed left them stranded mid-screen on iPhones after the keyboard
+ * closed. Large screens scroll the page as usual.
+ */
+@media (max-width: 1023px) {
+  .desk {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .desk-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+/* Covers the desk: drawers, sheets and dialogs. */
+.overlay {
+  position: absolute;
+  inset: 0;
+}
+@media (min-width: 1024px) {
+  .overlay {
+    position: fixed;
+  }
+}
+
 /* Taps on phones shouldn't flash grey. */
 button,
 a,

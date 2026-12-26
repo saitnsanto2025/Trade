@@ -220,7 +220,7 @@ export async function deliverTo(ctx: MutationCtx, userId: Id<"users">, e: Event)
 function price(n: number | undefined) {
   if (n === undefined) return "—";
   const d = Math.abs(n) >= 10 ? 2 : Math.abs(n) >= 1 ? 3 : 5;
-  return n.toFixed(d);
+  return n.toLocaleString("en-US", { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d });
 }
 
 const ACTION_WORD: Record<string, string> = { BUY: "Buy", SELL: "Sell", EXIT: "Sell to exit" };

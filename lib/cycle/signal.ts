@@ -3,6 +3,7 @@ import { PHASES } from "./assets";
 import { PLAN, simulate, steadyMix } from "./simulate";
 
 const DAY = 86_400_000;
+const day = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 export const STRATEGY = "DCA cycle";
 /** Stocks need a 200-day average plus 60 days to rank it against. */
 export const STOCK_MIN_BARS = 260;
@@ -160,13 +161,12 @@ export function stockSnapshot(
   if (last == null) return { ...base, problem: "No prices received yet." };
   if (now - last > (STOCK_MAX_AGE_DAYS + 1) * DAY) {
     if (now - marketLast <= (STOCK_MAX_AGE_DAYS + 1) * DAY) {
-      return { ...base, problem: `No new price since ${new Date(last).toISOString().slice(0, 10)}, while other stocks here are up to date. It may be suspended or rarely traded, so no signal is given.` };
+      return { ...base, problem: `No new price since ${day(last)}, while other stocks here are up to date. It may be suspended or rarely traded, so no signal is given.` };
     }
-    return { ...base, problem: `Prices stopped on ${new Date(last).toISOString().slice(0, 10)}. The nightly job isn't sending new ones, so no signal is given.` };
+    return { ...base, problem: `Prices stopped on ${day(last)}. The nightly job isn't sending new ones, so no signal is given.` };
   }
   if (checked.unsure) {
-    const day = new Date(checked.unsure).toISOString().slice(0, 10);
-    return { ...base, problem: `The price jumped on ${day} by more than the NSE allows in a day. It may be a bonus issue, a split or a wrong price, so there is no signal until that is clear. If you own it, check your share count with your broker.` };
+    return { ...base, problem: `The price jumped on ${day(checked.unsure)} by more than the NSE allows in a day. It may be a bonus issue, a split or a wrong price, so there is no signal until that is clear. If you own it, check your share count with your broker.` };
   }
   if (n < STOCK_MIN_BARS) return { ...base, problem: `Only ${n} days of ${n < raw.t.length ? "prices since a split-sized jump" : "prices so far"}; ${STOCK_MIN_BARS} are needed for a signal.` };
   const { days } = analyse(s, { params: { minHistory: 60 } });

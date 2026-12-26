@@ -40,8 +40,8 @@ export function AnalyticsPanel({ rows, market }: { rows: MarketRow[] | null; mar
             <tr className="text-left text-xs text-muted">
               <th className="px-4 py-2 font-medium">Market</th>
               <th className="px-2 py-2 font-medium">Buy vs sell</th>
-              <th className="px-2 py-2 text-right font-medium">Live</th>
-              <th className="hidden px-2 py-2 text-right font-medium sm:table-cell">Avg confidence</th>
+              <th className="py-2 pr-4 pl-2 text-right font-medium sm:px-2">Live</th>
+              <th className="hidden px-2 py-2 text-right font-medium sm:table-cell">Avg score</th>
               <th className="hidden px-4 py-2 text-right font-medium sm:table-cell">Last update</th>
             </tr>
           </thead>
@@ -70,7 +70,7 @@ export function AnalyticsPanel({ rows, market }: { rows: MarketRow[] | null; mar
                       <span className="text-xs text-faint">No open calls</span>
                     )}
                   </td>
-                  <td className="num px-2 py-2.5 text-right">{r.liveSignals}</td>
+                  <td className="num py-2.5 pr-4 pl-2 text-right sm:px-2">{r.liveSignals}</td>
                   <td className="num hidden px-2 py-2.5 text-right sm:table-cell">{r.avgConfidence == null ? "—" : fmtNum(r.avgConfidence, 0)}</td>
                   <td className="hidden px-4 py-2.5 text-right text-xs text-muted sm:table-cell">{relTime(r.lastUpdate)}</td>
                 </tr>
@@ -93,7 +93,7 @@ export function AnalyticsPanel({ rows, market }: { rows: MarketRow[] | null; mar
             </p>
           ) : (
             <>
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
                   <div className="text-xs text-muted">Closed trades</div>
                   <div className="num text-lg font-semibold">{perf.trades}</div>

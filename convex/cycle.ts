@@ -191,7 +191,7 @@ export const refreshCrypto = internalAction({
       await ctx.runMutation(internal.ingest.readiness, {
         items: [{
           market: "crypto",
-          stage: "Backtested, now tracked live",
+          stage: "Backtested, tracked live",
           percent: Math.min(99, (weeks / TRACK_WEEKS) * 100),
           decision: "continue",
           etaDate: Math.floor((start + TRACK_WEEKS * 7 * DAY) / 1000),
