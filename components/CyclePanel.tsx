@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { COINS, INDICATORS, MANUAL, PHASES, SCALE, scaleLabel, scaleScore } from "@/lib/cycle/assets";
 import backtest from "@/lib/cycle/backtest.json";
+import luck from "@/lib/cycle/luck.json";
 import type { IndicatorKey, Phase } from "@/lib/cycle/engine";
 import { fmtDate, fmtNum, fmtPrice, relTime } from "@/lib/format";
 import { useNow } from "./TicketPanel";
@@ -230,6 +231,30 @@ function Readings({ data, onSave }: { data: CycleData; onSave: (key: string, lab
   );
 }
 
+const odds = (x: number) => (x < 0.01 ? "under 1%" : `${Math.round(x * 100)}%`);
+
+/** How greedy or fearful the crypto market is. A second opinion only. */
+function Mood({ m }: { m: NonNullable<CycleData["mood"]> }) {
+  const now = useNow();
+  const old = now - m.t > 3 * 86_400_000;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="font-semibold">Market mood</h3>
+        <span className="num text-sm">{old ? <span className="text-muted">Out of date</span> : <><b>{m.value}</b><span className="text-muted"> / 100, {m.label.toLowerCase()}</span></>}</span>
+      </div>
+      {!old && (
+        <div className="relative mt-2 h-1.5 rounded-full bg-gradient-to-r from-buy via-line-strong to-sell" aria-hidden="true">
+          <span className="absolute -top-1 h-3.5 w-1 -translate-x-1/2 rounded bg-text" style={{ left: `${Math.min(99, Math.max(1, m.value))}%` }} />
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted">
+        0 is extreme fear, 100 extreme greed. It doesn&apos;t change any signal. <a href="https://alternative.me/crypto/fear-and-greed-index/" target="_blank" rel="noreferrer" className={link}>Fear &amp; Greed Index by Alternative.me</a>, {fmtDate(m.t)}
+      </p>
+    </div>
+  );
+}
+
 /** Return for the risk taken, side by side. Best Omega first. */
 function RiskTable({ coins }: { coins: Coin[] }) {
   const rows = coins.filter((c) => c.ratios).sort((a, b) => b.ratios!.omega - a.ratios!.omega);
@@ -308,6 +333,12 @@ function Backtest() {
         {backtest.wide.mix.toFixed(2)}. So expect smaller falls from holding cash, not better timing: any strong result above may be luck. Before 2022, in mostly rising markets, the plan averaged
         {" "}{backtest.wide.before.plan.toFixed(2)} against {backtest.wide.before.dca.toFixed(2)} for buying every week. Going short lost money on all four coins, so &ldquo;sell&rdquo; and &ldquo;stay out&rdquo; mean be in cash.
       </p>
+      <h4 className="mt-4 text-sm font-semibold">Skill or luck?</h4>
+      <p className="mt-1 text-sm text-muted">
+        We moved the plan&apos;s buy and sell periods to random dates {luck.runs.toLocaleString("en-US")} times. Random dates did at least as well {odds(luck.four.asGood)} of the time on
+        these four coins together ({COINS.map((c) => `${short(c.symbol)} ${odds(luck.four.each[c.id])}`).join(", ")}), and {odds(luck.others.asGood)} on {luck.others.coins} other coins. Below 5% would
+        suggest skill, so this is a hint, not proof, and the rules were partly chosen on these same years.
+      </p>
     </div>
   );
 }
@@ -330,6 +361,7 @@ export function CycleView({ data, onSave }: { data: CycleData | null; onSave: (k
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {data.coins.map((c) => <CoinCard key={c.symbol} c={c} active={c.symbol === coin.symbol} onPick={() => setPicked(c.symbol)} />)}
           </div>
+          {data.mood && <Mood m={data.mood} />}
           <History c={coin} />
           <div className="lg:space-y-6 max-lg:-mb-4">
           {coin.indicators.length > 0 && (

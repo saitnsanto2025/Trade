@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { fillNote } from "@/lib/cycle/liquidity";
 import { PHASES } from "@/lib/cycle/assets";
 import { MARKET_LABEL, fmtDate, fmtMoney, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import { useNow } from "./TicketPanel";
@@ -185,6 +186,7 @@ function PlanCard({ p, act }: { p: PlanRow; act: PlanActions }) {
   const gain = p.putIn > 0 ? (worth / p.putIn - 1) * 100 : null;
   const everyWeek = p.everyWeekUnits * px;
   const o = p.order;
+  const thin = o && !p.done ? fillNote(o.sell || o.buy, p.turnover, p.currency) : null;
   const nothing = o && o.buy === 0 && o.sell === 0;
   const skip = () => act.record({ id: p.id, kind: "skip", money: 0, units: 0 });
   const name = short(p.symbol);
@@ -220,6 +222,7 @@ function PlanCard({ p, act }: { p: PlanRow; act: PlanActions }) {
             )}
           </>
         )}
+        {thin && <p className="mt-1 text-sm text-brass">{thin}</p>}
         {p.warning && !p.done && <p className="mt-1 text-sm text-brass">{p.warning}</p>}
         {p.sellNext && <p className="mt-1 text-sm text-sell">The trend has broken since. Unless it recovers, Monday&apos;s order will be to sell everything.</p>}
         {p.unrecorded > 0 && (

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { MARKET_LABEL, confidenceGrade, fmtDate, fmtMoney, fmtNum, fmtPct, fmtPrice, relTime } from "@/lib/format";
 import { sizePosition, type TraderSettings } from "@/lib/sizing";
+import { fillNote } from "@/lib/cycle/liquidity";
 import { STRATEGY } from "@/lib/cycle/signal";
 import type { Signal } from "./types";
 
@@ -139,6 +140,7 @@ export function TicketPanel({
   }
   const st = sideStyle(s.side);
   const size = sizePosition(s, settings);
+  const thin = size.ok ? fillNote(size.notional, s.turnover, size.currency) : null;
   const grade = confidenceGrade(s.confidence);
   const reasons = s.analytics.reasons ?? [];
   const a = s.analytics;
@@ -228,6 +230,7 @@ export function TicketPanel({
               <Row label="Profit at TP1" value={fmtMoney(size.reward1, size.currency)} tone="text-buy" />
               {size.reward2 != null && <Row label="Profit at TP2" value={fmtMoney(size.reward2, size.currency)} tone="text-buy" />}
             </div>
+            {thin && <p className="mt-2 text-sm text-brass">{thin}</p>}
             {size.capped && (
               <p className="mt-2 text-xs text-faint">
                 Capped at your {fmtNum(settings.maxPositionPct, 0)}% maximum position, so you risk less than your full {fmtNum(settings.riskPct, 2)}%.

@@ -24,6 +24,7 @@ export type Snapshot = {
   problem?: string; // why there is no phase
   test?: StockTest;
   cutSince?: number;
+  turnover?: number; // value traded on a typical day
 };
 
 /** Costs assumed for each trade, one way. NSE brokerage and levies are high. */
@@ -216,6 +217,7 @@ export function toSignal(x: Snapshot, now: number, extra: string[] = []) {
             `Cycle score ${Math.round(score)} of 100 (0 is cheapest)`,
             `Trend is ${x.up ? "positive" : "negative"}: price is ${x.up ? "above" : "below"} its 100-day average`,
             ...extra,
+            ...(x.turnover === undefined ? [] : [x.turnover === 0 ? "On most recent days nobody traded this share" : `About ${x.currency} ${Math.round(x.turnover).toLocaleString("en-US")} of it trades on a typical day`]),
             ...(x.test ? [testLine(x.test)] : x.market === "crypto" ? [] : ["Too little price history to backtest this stock"]),
           ]
         : [x.problem ?? "No signal yet."],

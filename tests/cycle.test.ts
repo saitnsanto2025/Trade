@@ -4,9 +4,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { ensureProfile } from "../convex/lib/access";
 import schema from "../convex/schema";
-import { analyse, DEFAULTS, phaseOf, type Series } from "../lib/cycle/engine";
+import { analyse, DEFAULTS, phaseOf, RULES_VERSION, type Series } from "../lib/cycle/engine";
 import { peak, ratios } from "../lib/cycle/ratios";
 import { highLine, stockSnapshot } from "../lib/cycle/signal";
+import { fillNote, typicalTurnover } from "../lib/cycle/liquidity";
+import luck from "../lib/cycle/luck.json";
 import { PLAN, simulate } from "../lib/cycle/simulate";
 import { btcIssuance, carry } from "../lib/cycle/sources";
 
@@ -33,7 +35,7 @@ async function boss(t: ReturnType<typeof convexTest>) {
 }
 
 /** Stands in for Binance, Coin Metrics and blockchain.com, in their documented formats. */
-function fakeFeeds(opts: { binance?: boolean; chainUntil?: number; dead?: string } = {}) {
+function fakeFeeds(opts: { binance?: boolean; chainUntil?: number; dead?: string; mood?: boolean } = {}) {
   const hits: string[] = [];
   vi.stubGlobal("fetch", async (input: string) => {
     const u = new URL(input);
@@ -62,6 +64,7 @@ function fakeFeeds(opts: { binance?: boolean; chainUntil?: number; dead?: string
       return ok({ data: s.t.flatMap((d, i) => (d <= until ? [{ asset: "x", time: new Date(d).toISOString(), PriceUSD: `${s.close[i]}`, CapMVRVCur: `${1 + s.close[i] / 200}`, CapMrktCurUSD: `${s.close[i] * 1e7}`, IssTotUSD: "1000", AdrActCnt: `${9e5 + i}` }] : [])) });
     }
     if (u.host === "api.blockchain.info") return ok({ status: "ok", values: Array.from({ length: 700 }, (_, i) => ({ x: (today - (700 - i) * DAY) / 1000, y: 1.5 + i / 1000 })) });
+    if (u.host === "api.alternative.me") return opts.mood === false ? no() : ok({ name: "Fear and Greed Index", data: [{ value: "28", value_classification: "Fear", timestamp: `${today / 1000}`, time_until_update: "3600" }], metadata: { error: null } });
     throw new Error(`Unexpected host ${u.host}`);
   });
   return hits;
@@ -284,4 +287,57 @@ test("readings are private, checked and removable", async () => {
   await as.mutation(api.cycle.saveReading, { key: "rhodl", label: "" });
   expect((await as.query(api.cycle.crypto, {}))!.readings).toHaveLength(0);
   expect(await t.query(api.cycle.crypto, {})).toBeNull();
+});
+
+describe("ideas from open-source projects", () => {
+  test("the published luck test belongs to the current rules", () => {
+    expect(luck.rules).toBe(RULES_VERSION); // rerun scripts/luck.mjs after a rule change
+  });
+
+  test("typical trading: quiet days count, unreported days don't", () => {
+    const day = (v?: number) => ({ c: 10, v });
+    expect(typicalTurnover(Array.from({ length: 20 }, () => day(100)))).toBe(1000);
+    expect(typicalTurnover([...Array.from({ length: 12 }, () => day(0)), ...Array.from({ length: 8 }, () => day(500))])).toBe(0);
+    expect(typicalTurnover(Array.from({ length: 20 }, (_, i) => day(i < 11 ? undefined : 5)))).toBeUndefined();
+  });
+
+  test("warns only when an order is large for the share", () => {
+    expect(fillNote(1_000, 10_000, "KES")).toBeNull();
+    expect(fillNote(1_000, undefined, "KES")).toBeNull();
+    expect(fillNote(0, 0, "KES")).toBeNull();
+    expect(fillNote(5_000, 10_000, "KES")).toContain("50% of what trades on a typical day (KES 10,000). Use limit orders and spread it over about 5 trading days");
+    expect(fillNote(25_000, 10_000, "KES")).toContain("2.5 times what trades");
+    expect(fillNote(500, 0, "KES")).toContain("nobody traded");
+  });
+
+  test("market mood is stored and shown, and its failure never stops the signals", async () => {
+    const t = convexTest(schema, modules);
+    const as = await boss(t);
+    fakeFeeds({ mood: false });
+    expect((await t.action(internal.cycle.refreshCrypto, {})).ok).toHaveLength(4);
+    expect((await as.query(api.cycle.crypto, {}))!.mood).toBeNull();
+    const before = (await as.query(api.cycle.crypto, {}))!.coins.map((c) => [c.symbol, c.phase, c.score]);
+    fakeFeeds();
+    await t.action(internal.cycle.refreshCrypto, {});
+    const after = (await as.query(api.cycle.crypto, {}))!;
+    expect(after.mood).toEqual({ value: 28, label: "Fear", t: today });
+    expect(after.coins.map((c) => [c.symbol, c.phase, c.score])).toEqual(before);
+  });
+
+  test("a thin NSE share's typical trading reaches the signal and the plan", async () => {
+    const t = convexTest(schema, modules);
+    const as = await boss(t);
+    const s = walk(400, 31337);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("instruments", { key: "nse:SCOM", market: "nse", symbol: "SCOM", name: "Safaricom", currency: "KES", lastPrice: s.close.at(-1), lastTime: s.t.at(-1), updatedAt: Date.now() });
+      for (let i = 0; i < s.t.length; i++) await ctx.db.insert("candles", { instrumentKey: "nse:SCOM", interval: "1d", t: s.t[i], o: s.close[i], h: s.close[i], l: s.close[i], c: s.close[i], v: 3 });
+    });
+    await t.action(internal.cycle.refreshStocks, {});
+    const sig = (await as.query(api.signals.board, { market: "nse", horizon: "all" }))!.find((x) => x.symbol === "SCOM")!;
+    expect(sig.analytics.reasons!.join(" ")).toContain("trades on a typical day");
+    await as.mutation(api.plans.save, { key: "nse:SCOM", weekly: 5000 });
+    const [plan] = (await as.query(api.plans.mine, { now: Date.now() }))!;
+    expect(plan.turnover).toBeGreaterThan(0);
+    expect(fillNote(5000, plan.turnover, "KES")).not.toBeNull();
+  });
 });

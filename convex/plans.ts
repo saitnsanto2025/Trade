@@ -26,9 +26,9 @@ const cycleRow = (ctx: QueryCtx, key: string) =>
 
 /** The live signal, or why there isn't a usable one. Old prices never produce an order. */
 function live(c: Doc<"cycle"> | null, now: number) {
-  if (!c?.phase || !c.price || !c.asOf) return { phase: null, price: c?.price ?? null, cutDue: false, warning: null, problem: c?.problem ?? "No signal yet." };
-  if (now - c.asOf > (STALE_DAYS[c.market] + 1) * DAY) return { phase: null, price: c.price, cutDue: false, warning: null, problem: "Prices are out of date, so there is no order this week." };
-  return { phase: c.phase as Phase, price: c.price, cutDue: c.cutSince !== undefined, warning: c.problem ?? c.note ?? null, problem: null };
+  if (!c?.phase || !c.price || !c.asOf) return { turnover: c?.turnover ?? null, phase: null, price: c?.price ?? null, cutDue: false, warning: null, problem: c?.problem ?? "No signal yet." };
+  if (now - c.asOf > (STALE_DAYS[c.market] + 1) * DAY) return { turnover: c?.turnover ?? null, phase: null, price: c.price, cutDue: false, warning: null, problem: "Prices are out of date, so there is no order this week." };
+  return { turnover: c?.turnover ?? null, phase: c.phase as Phase, price: c.price, cutDue: c.cutSince !== undefined, warning: c.problem ?? c.note ?? null, problem: null };
 }
 
 /** Where a plan stands now, and this week's order if nothing is recorded yet. */
@@ -56,7 +56,7 @@ export const mine = query({
       const sum = (k: "buy" | "sell") => recorded.filter((e) => e.kind === k).reduce((a, e) => a + e.money, 0);
       out.push({
         id: plan._id, key: plan.key, market: plan.market, symbol: plan.symbol, name: plan.name, currency: plan.currency,
-        weekly, phase: l.phase, price: l.price, problem: l.problem, warning: l.warning, split: plan.split ?? null, ...s,
+        weekly, phase: l.phase, price: l.price, problem: l.problem, warning: l.warning, split: plan.split ?? null, turnover: l.turnover, ...s,
         order: recorded.length ? null : order,
         done: recorded.length ? { bought: sum("buy"), sold: sum("sell") } : null,
         // The test trades once a week, so a turn after this week's order waits for Monday.
