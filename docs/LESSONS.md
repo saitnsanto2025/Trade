@@ -30,3 +30,7 @@ A lesson idea changes a signal only after it passes a test whose pass mark was w
 ## Not affected
 
 Deriv signals come from the `mt5` bot. US and NSE stocks have no NUPL, so their scores are unchanged.
+
+## Market mood and macro liquidity: tested and rejected
+
+Fear & Greed, the Fed balance sheet and US money supply were each added to the crypto score on 26 December 2026, with the pass mark fixed first. None passed, so none changes a signal. Results are in [NEXT_TEST.md](NEXT_TEST.md).

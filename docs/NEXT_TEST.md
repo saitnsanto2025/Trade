@@ -39,4 +39,17 @@ Anything that fails is recorded here and in LESSONS.md as rejected, and changes 
 
 ## Results
 
-Not run yet.
+Run once on 26 December 2026, with the rules and script above unchanged. Fear & Greed ran from 1 February 2018 to 26 December 2026, `WALCL` to 16 December 2026 and `M2SL` to November 2026.
+
+| Idea | Period | Coins | Change against version 3 | Better / worse | Average worst fall | Luck | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Market mood | March 2019 to 2021 | 18 | -8.2% | 2 / 16 | 1.0 points shallower | 81.4% | Fail |
+| | 2022 on | 31 | -1.5% | 10 / 21 | 0.9 points deeper | 55.4% | Fail |
+| Fed balance sheet | March 2019 to 2021 | 18 | +19.9% | 16 / 2 | 3.2 points deeper | 3.3% | Fail |
+| | 2022 on | 31 | -5.3% | 7 / 24 | 0.7 points shallower | 84.9% | Fail |
+| US money supply | March 2019 to 2021 | 18 | +20.2% | 14 / 4 | 4.3 points deeper | 6.3% | Fail |
+| | 2022 on | 31 | -4.5% | 6 / 25 | 0.1 points shallower | 74.4% | Fail |
+
+**All three are rejected. The score stays at version 3.**
+
+The two money measures looked strong up to 2021, when a single burst of money creation came with a crypto boom, then made results worse. One event is not a pattern. Market mood hurt in both periods.
