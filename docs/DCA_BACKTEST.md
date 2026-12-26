@@ -98,8 +98,22 @@ The day of the week alone moves AAVE and SOL by about double. That is how much o
 ## What this does and doesn't show
 
 - Compared with buying every week, the plan has fallen much less, mostly because it holds cash.
-- It has not been shown to pick better moments than chance.
+- It has not been shown to pick better moments than chance. The luck test below gives a hint for the four coins, not proof.
 - In a long bull run it can earn far less than buying every week.
+
+## Skill or luck?
+
+`node scripts/luck.mjs <data folder> <folder of other coins>` slides the plan's real buy and sell periods to random dates 1,000 times, moving all coins together, and counts how often random dates do at least as well.
+
+| | Plan | Middle random run | Random did as well on return | Random fell as little |
+| --- | --- | --- | --- | --- |
+| BTC, ETH, SOL, AAVE, 2022 to 19 Dec 2026 | 1.62 | 1.01 | 5.4% | 0.1% |
+| 27 other coins, 2022 to 23 May 2026 | 1.03 | 0.88 | 23.6% | 10.1% |
+| BTC and ETH, July 2017 to 2021 | 6.79 | 3.20 | 4.7% | 22.5% |
+
+One coin at a time from 2022: ETH 2.7%, AAVE 8.1%, BTC 18.4%, SOL 34.1%.
+
+A usual mark for skill is under 5%. The four coins are close to it, the other coins are not. The figures flatter the plan, because the rules were chosen from many variants partly on these same years. This test uses Binance prices to a later date, so its values differ from the tables above.
 
 ## US and NSE stocks
 

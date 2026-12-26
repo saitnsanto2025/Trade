@@ -64,6 +64,15 @@ export async function coinbaseDaily(product: string, since: number, now: number)
   return [...byDay.values()].sort((a, b) => a.t - b.t);
 }
 
+/** Crypto Fear & Greed Index from Alternative.me: 0 is extreme fear, 100 extreme greed. Free, with credit shown beside it. */
+export async function fearGreed(): Promise<{ value: number; label: string; t: number }> {
+  const body = (await getJson("https://api.alternative.me/fng/?limit=1")) as { data?: { value?: unknown; value_classification?: unknown; timestamp?: unknown }[] };
+  const x = body.data?.[0];
+  const value = num(x?.value), sec = num(x?.timestamp);
+  if (value == null || sec == null || value < 0 || value > 100) throw new Error("unexpected reply");
+  return { value, label: String(x?.value_classification ?? ""), t: sec * 1000 };
+}
+
 export async function prices(coin: Coin, now: number): Promise<{ bars: Bar[]; source: string }> {
   // Four years to rank against, a year for averages, and spare days.
   const since = now - 2400 * DAY;

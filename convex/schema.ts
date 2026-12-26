@@ -188,10 +188,14 @@ export default defineSchema({
     history: v.optional(v.array(v.object({ t: v.number(), c: v.number(), p: v.string() }))), // coins: last year, by day
     ratios: v.optional(v.object({ days: v.number(), sharpe: v.number(), sortino: v.number(), omega: v.number(), omegaTrim: v.number() })), // coins: return for risk
     peak: v.optional(v.object({ price: v.number(), t: v.number() })), // coins: highest daily close
+    turnover: v.optional(v.number()), // stocks: value traded on a typical day
     updatedAt: v.number(),
   })
     .index("by_key", ["key"])
     .index("by_market", ["market"]),
+
+  // Latest Fear & Greed Index. One row; shown for information, never used in a signal.
+  mood: defineTable({ value: v.number(), label: v.string(), t: v.number() }),
 
   // Each trader's own readings of indicators that have no free data feed.
   cycleReadings: defineTable({

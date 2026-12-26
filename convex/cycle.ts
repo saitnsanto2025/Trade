@@ -4,7 +4,8 @@ import { analyse, RULES_VERSION, type IndicatorKey, type Series } from "../lib/c
 import { PLAN, simulate } from "../lib/cycle/simulate";
 import { peak, ratios, type Ratios } from "../lib/cycle/ratios";
 import { adjustNse, cutSince, highLine, phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
-import { assemble, blockchainChart, DAY, onChain, prices, type Chain } from "../lib/cycle/sources";
+import { typicalTurnover } from "../lib/cycle/liquidity";
+import { assemble, blockchainChart, DAY, fearGreed, onChain, prices, type Chain } from "../lib/cycle/sources";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
@@ -29,7 +30,7 @@ type Row = {
   phase?: string; score?: number; up?: boolean; since: number; price?: number; asOf?: number; problem?: string;
   indicators: { key: string; value?: number; rank?: number }[]; sources: string[];
   startedAt: number; live?: { weeks: number; plan: number; plain: number };
-  ratios?: Ratios; peak?: { price: number; t: number };
+  ratios?: Ratios; peak?: { price: number; t: number }; turnover?: number;
   cutSince?: number; note?: string; rules?: number; test?: Snapshot["test"]; history?: { t: number; c: number; p: string }[];
 };
 
@@ -57,6 +58,7 @@ const rowArg = v.object({
   history: v.optional(v.array(v.object({ t: v.number(), c: v.number(), p: v.string() }))),
   ratios: v.optional(v.object({ days: v.number(), sharpe: v.number(), sortino: v.number(), omega: v.number(), omegaTrim: v.number() })),
   peak: v.optional(v.object({ price: v.number(), t: v.number() })),
+  turnover: v.optional(v.number()),
 });
 
 function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
@@ -64,7 +66,7 @@ function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
     key: `${x.market}:${x.symbol}`, market: x.market, symbol: x.symbol, name: x.name ?? x.symbol, currency: x.currency,
     phase: x.phase ?? undefined, score: x.score ?? undefined, up: x.up ?? undefined, since: x.since,
     price: x.price ?? undefined, asOf: x.asOf ?? undefined, problem: x.problem,
-    indicators: [], sources: [], startedAt, rules: RULES_VERSION, test: x.test, cutSince: x.cutSince, ...more,
+    indicators: [], sources: [], startedAt, rules: RULES_VERSION, test: x.test, cutSince: x.cutSince, turnover: x.turnover, ...more,
   };
 }
 
@@ -99,6 +101,15 @@ export const save = internalMutation({
         if (a.source === "stock-ai") await ctx.db.patch(a._id, { status: "closed", closedAt: Date.now(), updatedAt: Date.now() });
       }
     }
+  },
+});
+
+export const saveMood = internalMutation({
+  args: { value: v.number(), label: v.string(), t: v.number() },
+  handler: async (ctx, m) => {
+    const old = await ctx.db.query("mood").first();
+    if (old) await ctx.db.replace(old._id, m);
+    else await ctx.db.insert("mood", m);
   },
 });
 
@@ -186,6 +197,8 @@ export const refreshCrypto = internalAction({
       }
     }
     await ctx.runMutation(internal.cycle.save, { rows });
+    // Information only, so a failure here must not hold up the signals.
+    await fearGreed().then((m) => ctx.runMutation(internal.cycle.saveMood, m)).catch((e) => console.warn("Fear & Greed:", e instanceof Error ? e.message : e));
     if (signals.length) {
       await ctx.runMutation(internal.ingest.signals, {
         source: "cycle",
@@ -245,7 +258,7 @@ export const dailySeries = internalQuery({
       .order("desc")
       .take(1700);
     rows.reverse();
-    return { t: rows.map((r) => r.t), close: rows.map((r) => r.c), volume: rows.map((r) => (r.v ? r.v * r.c : null)) };
+    return { t: rows.map((r) => r.t), close: rows.map((r) => r.c), volume: rows.map((r) => (r.v ? r.v * r.c : null)), turnover: typicalTurnover(rows) };
   },
 });
 
@@ -260,7 +273,7 @@ export const refreshStocks = internalAction({
     const newest = (m: string) => Math.max(0, ...stocks.filter((x) => x.market === m).map((x) => x.lastTime));
     for (const i of stocks) {
       if (!i.due) continue; // no new prices since the last reading
-      const s: Series = await ctx.runQuery(internal.cycle.dailySeries, { key: i.key });
+      const { turnover, ...s }: Series & { turnover?: number } = await ctx.runQuery(internal.cycle.dailySeries, { key: i.key });
       for (const a of anchors.filter((x) => x.key === i.key)) {
         const checked = i.market === "nse" ? adjustNse(s) : s;
         const at = s.t.indexOf(a.t);
@@ -268,7 +281,7 @@ export const refreshStocks = internalAction({
         const factor = a.price / checked.close[at];
         if (Math.abs(factor - 1) > 0.03) splits.push({ id: a.id, factor });
       }
-      snaps.push(stockSnapshot({ market: i.market, symbol: i.symbol, name: i.name, currency: i.currency }, s, now, newest(i.market)));
+      snaps.push({ ...stockSnapshot({ market: i.market, symbol: i.symbol, name: i.name, currency: i.currency }, s, now, newest(i.market)), turnover });
     }
     if (!snaps.length) return 0;
     if (splits.length) await ctx.runMutation(internal.plans.foundSplits, { splits });
@@ -332,6 +345,7 @@ export const crypto = query({
     const readings = await ctx.db.query("cycleReadings").withIndex("by_user_key", (q) => q.eq("userId", p.userId)).collect();
     return {
       coins: COINS.flatMap((c) => rows.find((r) => r.symbol === c.symbol) ?? []),
+      mood: await ctx.db.query("mood").first().then((m) => m && { value: m.value, label: m.label, t: m.t }),
       readings: readings.map((r) => ({ key: r.key, label: r.label, at: r.at })),
     };
   },

@@ -6,7 +6,7 @@ import { MARKETS } from "./markets";
 import { tracked } from "../lib/cycle/assets";
 import { STRATEGY } from "../lib/cycle/signal";
 
-function shape(s: Doc<"signals">, inst: Doc<"instruments"> | null, ready: Doc<"readiness"> | null) {
+function shape(s: Doc<"signals">, inst: Doc<"instruments"> | null, ready: Doc<"readiness"> | null, turnover: number | null = null) {
   return {
     id: s._id,
     market: s.market,
@@ -33,6 +33,7 @@ function shape(s: Doc<"signals">, inst: Doc<"instruments"> | null, ready: Doc<"r
     closedAt: s.closedAt ?? null,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
+    turnover, // stocks: value traded on a typical day
     lastPrice: inst?.lastPrice ?? null,
     lastTime: inst?.lastTime ?? null,
     // A market's validation belongs to its bot's model. The DCA cycle never inherits it.
@@ -64,7 +65,10 @@ export const board = query({
           .query("instruments")
           .withIndex("by_key", (q) => q.eq("key", s.instrumentKey))
           .unique();
-        out.push(shape(s, inst, readiness.find((r) => r.market === m) ?? null));
+        const stock = (m === "us" || m === "nse") && s.strategy !== STRATEGY
+          ? await ctx.db.query("cycle").withIndex("by_key", (q) => q.eq("key", s.instrumentKey)).unique()
+          : null;
+        out.push(shape(s, inst, readiness.find((r) => r.market === m) ?? null, stock?.turnover ?? null));
       }
     }
     // DCA cycle signals lead, then anything that asks for a trade.

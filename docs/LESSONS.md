@@ -11,7 +11,8 @@ A lesson idea changes a signal only after it passes a test whose pass mark was w
 | Scale out, don't try to hit the top | Already there: sells 5% a week in the expensive zone |
 | All-time highs are good places to sell | Tested as a selling condition and rejected. The distance from the high is **now shown** in each coin's reasons |
 | 90% of sales on valuation, 10% on trend | Tested with faster selling and rejected. The trend cut already sells whatever valuation has not |
-| Macro liquidity, social euphoria | Not built: no free, testable data feed |
+| Social euphoria | **Shown**: the free Fear & Greed Index, for information. Not tested, so it changes no signal |
+| Macro liquidity | Not built. Correction: a free feed does exist (FRED, needs a free key), so it can be tested. See [OPEN_SOURCE.md](OPEN_SOURCE.md) |
 
 ## Lesson 35: long-term summary
 
