@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { approvedProfile } from "./lib/access";
 
 export const forUsers = internalQuery({
   args: { userIds: v.array(v.id("users")) },
@@ -13,6 +14,16 @@ export const forUsers = internalQuery({
       out.push(...rows.map((r) => ({ userId: r.userId, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth })));
     }
     return out;
+  },
+});
+
+/** One of the caller's own devices. */
+export const mine = internalQuery({
+  args: { endpoint: v.string() },
+  handler: async (ctx, { endpoint }) => {
+    const p = await approvedProfile(ctx);
+    const r = p && (await ctx.db.query("pushSubscriptions").withIndex("by_endpoint", (q) => q.eq("endpoint", endpoint)).unique());
+    return r && r.userId === p.userId ? { endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth } : null;
   },
 });
 

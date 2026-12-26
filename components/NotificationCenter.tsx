@@ -9,7 +9,7 @@ import { MARKET_LABEL, relTime } from "@/lib/format";
 import { useNow } from "./TicketPanel";
 
 type Item = NonNullable<FunctionReturnType<typeof api.notifications.inbox>>["items"][number];
-export type OpenTarget = { market: string; signalId: string | null };
+export type OpenTarget = { market: string; signalId: string | null; plan?: boolean };
 
 const TONE_DOT = { buy: "bg-buy", sell: "bg-sell", neutral: "bg-brass" } as const;
 
@@ -89,7 +89,7 @@ export function NotificationCenter({ onOpen, onSettings }: { onOpen: (t: OpenTar
     if (!n.read) void markRead({ id: n.id as Id<"notifications"> });
     setToasts((t) => t.filter((x) => x.id !== n.id));
     setOpen(false);
-    onOpen({ market: n.market, signalId: n.signalId });
+    onOpen({ market: n.market, signalId: n.signalId, plan: n.plan });
   };
 
   const unread = inbox?.unread ?? 0;

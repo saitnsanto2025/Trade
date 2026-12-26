@@ -255,7 +255,7 @@ export const remind = internalMutation({
       }
       if (lines) {
         // Someone keeping a plan asked for this, whatever markets they follow.
-        if (lines.length) sent += await deliverTo(ctx, prof.userId, { kind: "signal", market: "crypto", tone: "neutral", title: "Your DCA plan this week", body: list(lines.sort((a, b) => a.rank - b.rank).map((x) => x.text)) });
+        if (lines.length) sent += await deliverTo(ctx, prof.userId, { kind: "signal", market: "crypto", tone: "neutral", title: "Your DCA plan this week", plan: true, body: list(lines.sort((a, b) => a.rank - b.rank).map((x) => x.text)) });
         continue;
       }
       if (!pr.newSignals || !pr.markets.includes("crypto")) continue;

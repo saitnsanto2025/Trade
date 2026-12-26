@@ -22,6 +22,7 @@ import { SettingsDrawer } from "./SettingsDrawer";
 import { SignalBoard } from "./SignalBoard";
 import { StockEvidence } from "./StockEvidence";
 import { TicketPanel } from "./TicketPanel";
+import { useKeepPush } from "./useKeepPush";
 import type { Me } from "./types";
 
 const MARKETS = (["all", "deriv", "us", "nse", "crypto"] as const).filter((m) => !isHidden(m));
@@ -31,6 +32,10 @@ type Tab = "signals" | "plan" | "trade" | "calendar" | "markets";
 function initialTarget(): OpenTarget | null {
   if (typeof window === "undefined") return null;
   const q = new URLSearchParams(window.location.search);
+  if (q.get("open") === "plan") {
+    window.history.replaceState(null, "", window.location.pathname);
+    return { market: "all", signalId: null, plan: true };
+  }
   const market = q.get("market");
   if (!market || !(MARKETS as readonly string[]).includes(market)) return null;
   window.history.replaceState(null, "", window.location.pathname);
@@ -122,18 +127,19 @@ const TAB_LABEL: Record<Tab, string> = { signals: "Signals", plan: "My plan", tr
 export function Terminal({ me }: { me: Me }) {
   const { signOut } = useAuthActions();
   const [target] = useState(initialTarget);
-  const [market, setMarket] = useState<string>(target?.market ?? visibleMarket(me.settings.defaultMarket || "all"));
+  const [market, setMarket] = useState<string>((target && !target.plan ? target.market : null) ?? visibleMarket(me.settings.defaultMarket || "all"));
   const [timeframe, setTimeframe] = useState<string>(me.settings.defaultTimeframe || "1m");
   const [allHorizons, setAllHorizons] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(target?.signalId ?? null);
   const [instrumentKey, setInstrumentKey] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(target?.signalId ? "trade" : "signals");
+  const [tab, setTab] = useState<Tab>(target?.plan ? "plan" : target?.signalId ? "trade" : "signals");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<"desk" | "access">("desk");
   const install = useInstall();
+  useKeepPush();
 
   const overview = useQuery(api.markets.overview, {});
   const signals = useQuery(api.signals.board, { market, horizon: allHorizons ? "all" : timeframe });
@@ -191,6 +197,7 @@ export function Terminal({ me }: { me: Me }) {
     places.current = {};
   };
   const openTarget = (t: OpenTarget) => {
+    if (t.plan) return goTo("plan", true);
     setMarket(visibleMarket(t.market));
     setAllHorizons(true);
     setInstrumentKey(null);
