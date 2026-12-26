@@ -10,7 +10,7 @@ import type { Signal } from "./types";
 type Kind = "all" | "buy" | "sell" | "wait";
 const kindOf = (s: Signal): Kind => (s.action === "BUY" ? "buy" : s.side === "sell" ? "sell" : "wait");
 /** The bar only means something for a model's confidence, or a phase with a price level. */
-const hasScore = (s: Signal) => s.strategy !== STRATEGY || s.confidence > 0 && s.confidence !== 50;
+const hasScore = (s: Signal) => !s.scoreFailed && (s.strategy !== STRATEGY || (s.confidence > 0 && s.confidence !== 50));
 const HORIZON_LABEL: Record<string, string> = Object.fromEntries(TIMEFRAMES.map((t) => [t.key, t.label]));
 
 export function SignalBoard({
@@ -151,7 +151,7 @@ export function SignalBoard({
                     <span>
                       {s.strategy === STRATEGY
                         ? `Weekly DCA plan, last close ${fmtPrice(s.entry)}`
-                        : `${s.strategy}, hold ${s.holdLabel}, confidence ${fmtNum(s.confidence, 0)}`}
+                        : `${s.strategy}, hold ${s.holdLabel}${hasScore(s) ? `, confidence ${fmtNum(s.confidence, 0)}` : ""}`}
                     </span>
                     <span className="shrink-0 text-text">{size.ok ? fmtMoney(size.stake ?? size.notional, size.currency) : ""}</span>
                   </div>

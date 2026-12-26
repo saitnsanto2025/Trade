@@ -146,7 +146,7 @@ export function TicketPanel({
   const a = s.analytics;
   const dca = s.strategy === STRATEGY;
   // Only the buy and profit-taking phases have a price level worth a bar.
-  const level = !dca ? "Model confidence" : !a.phase ? null : s.action === "BUY" ? "How cheap it is" : s.side === "sell" && s.confidence !== 50 ? "How expensive it is" : null;
+  const level = s.scoreFailed ? null : !dca ? "Model confidence" : !a.phase ? null : s.action === "BUY" ? "How cheap it is" : s.side === "sell" && s.confidence !== 50 ? "How expensive it is" : null;
 
   return (
     <aside className="rounded-lg border border-line bg-panel" aria-label={`Trade ticket for ${s.symbol}`}>
@@ -164,10 +164,11 @@ export function TicketPanel({
           }`}
           title={s.validated ? "This market passed validation" : "This market has not passed validation yet"}
         >
-          {dca ? "Paper" : s.validated ? "Validated" : `Paper, ${fmtNum(s.readinessPercent, 0)}% validated`}
+          {dca ? "Paper" : s.validated ? "Validated" : `Paper, test ${fmtNum(s.readinessPercent, 0)}% done`}
         </span>
       </div>
 
+      {s.scoreFailed && <p className="border-b border-line px-4 py-3 text-sm text-muted">{s.confidenceNote}</p>}
       <div className={level ? "border-b border-line px-4 py-4" : "hidden"}>
         <div className="flex items-baseline justify-between">
           <span className="text-sm text-muted">{level}</span>

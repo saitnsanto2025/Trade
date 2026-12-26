@@ -5,8 +5,10 @@ import { approvedProfile } from "./lib/access";
 import { MARKETS } from "./markets";
 import { tracked } from "../lib/cycle/assets";
 import { STRATEGY } from "../lib/cycle/signal";
+import { FAILED_NOTE, scoreFailed } from "../lib/scores";
 
 function shape(s: Doc<"signals">, inst: Doc<"instruments"> | null, ready: Doc<"readiness"> | null, turnover: number | null = null) {
+  const failed = scoreFailed(s.market, s.strategy);
   return {
     id: s._id,
     market: s.market,
@@ -20,14 +22,18 @@ function shape(s: Doc<"signals">, inst: Doc<"instruments"> | null, ready: Doc<"r
     stop: s.stop ?? null,
     target1: s.target1 ?? null,
     target2: s.target2 ?? null,
-    confidence: s.confidence,
-    confidenceNote: s.confidenceNote ?? null,
+    scoreFailed: failed,
+    confidence: failed ? 0 : s.confidence,
+    confidenceNote: failed ? FAILED_NOTE : (s.confidenceNote ?? null),
     horizon: s.horizon,
     holdLabel: s.holdLabel,
     validFrom: s.validFrom,
     validUntil: s.validUntil,
     currency: s.currency,
-    analytics: s.analytics,
+    // The nightly job writes the raw score into its reasons too.
+    analytics: failed
+      ? { ...s.analytics, score: undefined, reasons: s.analytics.reasons?.map((r) => r.replace(/score [\d.]+ above the model's typical [\d.]+/, "scored above the model's usual level")) }
+      : s.analytics,
     status: s.status,
     outcomeR: s.outcomeR ?? null,
     closedAt: s.closedAt ?? null,

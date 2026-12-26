@@ -1,3 +1,4 @@
+import { scoreFailed } from "../lib/scores";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -238,11 +239,14 @@ export function levelLines(s: Pick<Doc<"signals">, "entry" | "stop" | "target1" 
   return lines.join("\n");
 }
 
+/** The score, unless its model failed testing. */
+const known = (s: Doc<"signals">) => (scoreFailed(s.market, s.strategy) ? undefined : s.confidence);
+
 /** Builds notification events for newly created signals in one batch. */
 export function signalEvents(created: Doc<"signals">[], validated: Set<Market>): Event[] {
   const actionable = created
     .filter((s) => s.action in ACTION_WORD)
-    .sort((a, b) => b.confidence - a.confidence);
+    .sort((a, b) => (known(b) ?? 0) - (known(a) ?? 0));
   const out: Event[] = [];
   for (const m of ALL_MARKETS) {
     const list = actionable.filter((s) => s.market === m);
@@ -256,9 +260,9 @@ export function signalEvents(created: Doc<"signals">[], validated: Set<Market>):
         title: `${ACTION_WORD[s.action]} ${s.symbol}, ${MARKET_NAME[m]}`,
         body: s.analytics.plan
           ? `${s.analytics.phase}. ${s.analytics.plan}.\nPrice ${price(s.entry)}.${paper}`
-          : `${levelLines(s)}\nConfidence ${Math.round(s.confidence)}, hold ${s.holdLabel.toLowerCase()}.${paper}`,
+          : `${levelLines(s)}\n${known(s) === undefined ? "Hold" : `Confidence ${Math.round(s.confidence)}, hold`} ${s.holdLabel.toLowerCase()}.${paper}`,
         signalId: s._id,
-        confidence: s.confidence,
+        confidence: known(s),
       });
     }
     const rest = list.slice(MAX_PER_BATCH);
@@ -269,7 +273,8 @@ export function signalEvents(created: Doc<"signals">[], validated: Set<Market>):
         tone: "neutral",
         title: `${rest.length} more ${MARKET_NAME[m]} signals`,
         body: "Open the desk to see their entry, stop loss and take profit.",
-        confidence: Math.max(...rest.map((x) => x.confidence)),
+        // A signal with no usable score can't be below anyone's floor.
+        confidence: rest.some((x) => known(x) === undefined) ? undefined : Math.max(...rest.map((x) => x.confidence)),
       });
     }
   }

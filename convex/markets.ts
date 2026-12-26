@@ -1,3 +1,4 @@
+import { scoreFailed } from "../lib/scores";
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
@@ -44,6 +45,7 @@ export const overview = query({
       const buys = live.filter((s) => s.side === "buy" && s.action !== "HOLD" && s.action !== "WAIT");
       const sells = live.filter((s) => s.side === "sell");
       const lastSignal = live.reduce((t, s) => Math.max(t, s.updatedAt), 0);
+      const scored = live.filter((s) => !scoreFailed(s.market, s.strategy));
       out.push({
         ...MARKET_INFO[m],
         readiness: r
@@ -63,7 +65,7 @@ export const overview = query({
         liveSignals: live.length,
         buys: buys.length,
         sells: sells.length,
-        avgConfidence: live.length ? live.reduce((a, s) => a + s.confidence, 0) / live.length : null,
+        avgConfidence: scored.length ? scored.reduce((a, s) => a + s.confidence, 0) / scored.length : null,
         lastUpdate: Math.max(lastSignal, r?.updatedAt ?? 0) || null,
       });
     }
