@@ -1,15 +1,17 @@
 # Trade Desk
 
-The web platform for both trading bots. One desk for four markets:
+The web platform for both trading bots. One desk for these markets:
 
 | Market | Source | Style |
 | --- | --- | --- |
-| Deriv | `mt5` bot (Go), live 5-minute candles | Intraday scalps, up to 4 hours |
+| Deriv (hidden) | `mt5` bot (Go), live 5-minute candles | Intraday scalps, up to 4 hours |
 | US stocks | Prices from the `Data-collector` nightly job | DCA by market cycle, plus the model's 5-session swings |
 | NSE Kenya | Prices from the nightly job, all listed companies | DCA by market cycle, plus the model's 60-session trades |
 | Crypto | The platform itself, every hour | DCA by market cycle, BTC, ETH, SOL and AAVE only |
 
-For every signal it shows the entry, stop loss, take profits, holding period and exit date. It also shows the model's confidence and the reasons behind the signal. The position size is worked out from each trader's own capital and risk per trade. Buys are green and sells are red.
+Deriv is hidden because its signals failed testing. They are still recorded. `lib/markets.ts` has the switch.
+
+For every signal it shows the entry, stop loss, take profits, holding period and exit date, and the reasons behind it. No confidence number is shown: every model's number failed testing (`lib/scores.ts`). The position size is worked out from each trader's own capital and risk per trade. Buys are green and sells are red.
 
 Each market also shows how far it is through validation, with an estimated date. Until a market passes, its signals are marked as paper trades.
 
@@ -17,7 +19,7 @@ Built with Next.js, Convex and Convex Auth. Charts use TradingView's open-source
 
 ## Alerts and the installable app
 
-- **Alerts**: every user chooses the markets they follow (any of the four) and which events matter to them: new signals, results, validation passed or failed. They can also set a minimum confidence. Open alert settings from the bell in the top bar. Alerts appear in the bell's list and pop up while the desk is open.
+- **Alerts**: every user chooses the markets they follow (any that isn't hidden) and which events matter to them: new signals, results, validation passed or failed. Open alert settings from the bell in the top bar. Alerts appear in the bell's list and pop up while the desk is open.
 - **Notifications on the device**: "Turn on notifications" in alert settings delivers the same alerts to the phone, tablet or computer, even when the app is closed. Tapping one opens that signal.
 - **Install**: "Install app" in the top bar (Chrome, Edge, Android) installs Trade Desk with its own icon and window. On iPhone and iPad, use Safari → Share → **Add to Home Screen**. Apple only allows web notifications for apps opened from the Home Screen (iOS/iPadOS 16.4 or later).
 

@@ -4,8 +4,10 @@ import { describe, expect, test } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ensureProfile } from "../convex/lib/access";
+import { HIDDEN_MARKETS } from "../lib/markets";
 import schema from "../convex/schema";
 
+HIDDEN_MARKETS.length = 0; // these tests cover every market; hidden.test.ts covers hiding
 const modules = import.meta.glob("../convex/**/*.ts");
 const NOW_S = Math.floor(Date.now() / 1000);
 

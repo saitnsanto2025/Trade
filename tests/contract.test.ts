@@ -8,10 +8,12 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
 import { ensureProfile } from "../convex/lib/access";
+import { HIDDEN_MARKETS } from "../lib/markets";
 import schema from "../convex/schema";
 import mt5 from "./fixtures/mt5_payloads.json";
 import stockai from "./fixtures/stockai_payloads.json";
 
+HIDDEN_MARKETS.length = 0; // the bots' payloads must keep working for hidden markets too
 const modules = import.meta.glob("../convex/**/*.ts");
 const SECRET = "x".repeat(40);
 

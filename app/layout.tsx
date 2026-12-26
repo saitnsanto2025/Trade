@@ -5,7 +5,7 @@ import { Providers } from "./providers";
 
 export const metadata: Metadata = {
   title: "Trade Desk",
-  description: "Signals, validation progress and position sizing across Deriv, US stocks, NSE and crypto.",
+  description: "Signals, validation progress and position sizing across US stocks, NSE and crypto.",
   applicationName: "Trade Desk",
   appleWebApp: { capable: true, title: "Trade Desk", statusBarStyle: "black-translucent" },
   icons: {

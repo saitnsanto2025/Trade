@@ -52,8 +52,8 @@ export function ReadinessStrip({
 
   return (
     <section aria-label="Validation progress by market" className="space-y-3">
-      {/* Phones: one row that scrolls sideways. Tablets: 2 columns. Desktop: 4. */}
-      <div ref={strip} className="no-scrollbar relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-px sm:overflow-hidden sm:rounded-lg sm:border sm:border-line sm:bg-line sm:px-0 xl:grid-cols-4">
+      {/* Phones: one row that scrolls sideways. Wider: one grid, without an empty cell. */}
+      <div ref={strip} className={`no-scrollbar relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2 overflow-x-auto px-4 sm:mx-0 sm:grid sm:gap-px sm:overflow-hidden sm:rounded-lg sm:border sm:border-line sm:bg-line sm:px-0 ${rows.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
         {rows.map((r) => {
           const rd = r.readiness;
           const st = STATUS[rd.decision];

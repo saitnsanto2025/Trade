@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL } from "@/lib/format";
+import { isHidden } from "@/lib/markets";
 import { disablePush, enablePush, pushState, useInstall, type PushState } from "@/lib/pwa";
 
 const MARKETS = ["deriv", "us", "nse", "crypto"] as const;
@@ -157,7 +158,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
             <fieldset className="mt-6">
               <legend className="text-sm font-semibold">Markets</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                {MARKETS.map((m) => {
+                {MARKETS.filter((m) => !isHidden(m)).map((m) => {
                   const on = current.markets.includes(m);
                   return (
                     <label

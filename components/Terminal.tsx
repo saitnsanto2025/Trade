@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL, TIMEFRAMES, fmtNum } from "@/lib/format";
+import { isHidden, visibleMarket } from "@/lib/markets";
 import { useInstall } from "@/lib/pwa";
 import { AccessPanel } from "./AccessPanel";
 import { AlertSettings } from "./AlertSettings";
@@ -23,7 +24,7 @@ import { StockEvidence } from "./StockEvidence";
 import { TicketPanel } from "./TicketPanel";
 import type { Me } from "./types";
 
-const MARKETS = ["all", "deriv", "us", "nse", "crypto"] as const;
+const MARKETS = (["all", "deriv", "us", "nse", "crypto"] as const).filter((m) => !isHidden(m));
 type Tab = "signals" | "plan" | "trade" | "calendar" | "markets";
 
 /** A notification tap opens /?market=…&signal=…; read it once, then tidy the URL. */
@@ -121,7 +122,7 @@ const TAB_LABEL: Record<Tab, string> = { signals: "Signals", plan: "My plan", tr
 export function Terminal({ me }: { me: Me }) {
   const { signOut } = useAuthActions();
   const [target] = useState(initialTarget);
-  const [market, setMarket] = useState<string>(target?.market ?? (me.settings.defaultMarket || "all"));
+  const [market, setMarket] = useState<string>(target?.market ?? visibleMarket(me.settings.defaultMarket || "all"));
   const [timeframe, setTimeframe] = useState<string>(me.settings.defaultTimeframe || "1m");
   const [allHorizons, setAllHorizons] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(target?.signalId ?? null);
@@ -190,7 +191,7 @@ export function Terminal({ me }: { me: Me }) {
     places.current = {};
   };
   const openTarget = (t: OpenTarget) => {
-    setMarket(t.market);
+    setMarket(visibleMarket(t.market));
     setAllHorizons(true);
     setInstrumentKey(null);
     setSelectedId(t.signalId);
