@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-// @ts-expect-error plain JavaScript
 import { daily, readFred, readMood, withIdea } from "../scripts/ideas.mjs";
 
 const DAY = 86_400_000;
