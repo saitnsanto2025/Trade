@@ -201,6 +201,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
                 onChange={(e) => set({ minConfidence: Number(e.target.value) })}
                 className="mt-2 w-full accent-[#c8a24a]"
               />
+              <span className="mt-1 block text-xs text-muted">Alerts from the NSE model always come through, because it has no reliable confidence number.</span>
             </label>
 
             <button
