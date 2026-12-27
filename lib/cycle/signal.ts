@@ -1,6 +1,7 @@
 import { analyse, type Day, type Phase, type Series } from "./engine";
 import { PHASES } from "./assets";
 import { PLAN, simulate, steadyMix } from "./simulate";
+import { CHECKED, troubled } from "./troubled";
 
 const DAY = 86_400_000;
 const day = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -22,6 +23,7 @@ export type Snapshot = {
   price: number | null;
   asOf: number | null; // last closed day used, ms
   problem?: string; // why there is no phase
+  caution?: string; // something prices can't show, for a phase that is still given
   test?: StockTest;
   cutSince?: number;
   turnover?: number; // value traded on a typical day
@@ -160,6 +162,8 @@ export function stockSnapshot(
   const last = n ? s.t[n - 1] : null;
   const base = { ...id, phase: null, score: null, up: null, since: last ?? now, price: n ? s.close[n - 1] : null, asOf: last };
   if (last == null) return { ...base, problem: "No prices received yet." };
+  const trouble = troubled(id.market, id.symbol);
+  if (trouble?.suspended) return { ...base, problem: `${trouble.why}. You can't buy or sell it on the exchange, so there is no signal. Checked ${CHECKED}.` };
   if (now - last > (STOCK_MAX_AGE_DAYS + 1) * DAY) {
     if (now - marketLast <= (STOCK_MAX_AGE_DAYS + 1) * DAY) {
       return { ...base, problem: `No new price since ${day(last)}, while other stocks here are up to date. It may be suspended or rarely traded, so no signal is given.` };
@@ -173,7 +177,10 @@ export function stockSnapshot(
   const { days } = analyse(s, { params: { minHistory: 60 } });
   const d = days[n - 1];
   if (!d.phase) return { ...base, problem: "Not enough price history for a signal." };
-  return { ...base, phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), cutSince: cutSince(s.t, days), test: testStock(id.market, s, days) };
+  if (trouble && PHASES[d.phase].side === "buy") {
+    return { ...base, problem: `${trouble.why}. By price alone it looks like a buy, but a low price isn't a bargain here, so the signal is held back. Checked ${CHECKED}.` };
+  }
+  return { ...base, ...(trouble ? { caution: `${trouble.why}. Checked ${CHECKED}.` } : {}), phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), cutSince: cutSince(s.t, days), test: testStock(id.market, s, days) };
 }
 
 /** Where the price sits against its highest daily close. */
@@ -213,6 +220,7 @@ export function toSignal(x: Snapshot, now: number, extra: string[] = []) {
     analytics: {
       reasons: ph
         ? [
+            ...(x.caution ? [x.caution] : []),
             ph.why,
             `Cycle score ${Math.round(score)} of 100 (0 is cheapest)`,
             `Trend is ${x.up ? "positive" : "negative"}: price is ${x.up ? "above" : "below"} its 100-day average`,

@@ -1,9 +1,10 @@
 import { v } from "convex/values";
-import { COINS, tracked, INDICATORS, MANUAL, SCALE, scaleScore } from "../lib/cycle/assets";
-import { analyse, RULES_VERSION, type IndicatorKey, type Series } from "../lib/cycle/engine";
+import { COINS, tracked, INDICATORS, MANUAL, PHASES, SCALE, scaleScore } from "../lib/cycle/assets";
+import { analyse, RULES_VERSION, type IndicatorKey, type Phase, type Series } from "../lib/cycle/engine";
 import { PLAN, simulate } from "../lib/cycle/simulate";
 import { peak, ratios, type Ratios } from "../lib/cycle/ratios";
 import { adjustNse, cutSince, highLine, phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
+import { troubled } from "../lib/cycle/troubled";
 import { typicalTurnover } from "../lib/cycle/liquidity";
 import { assemble, blockchainChart, DAY, fearGreed, onChain, prices, type Chain } from "../lib/cycle/sources";
 import { internal } from "./_generated/api";
@@ -66,7 +67,7 @@ function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
     key: `${x.market}:${x.symbol}`, market: x.market, symbol: x.symbol, name: x.name ?? x.symbol, currency: x.currency,
     phase: x.phase ?? undefined, score: x.score ?? undefined, up: x.up ?? undefined, since: x.since,
     price: x.price ?? undefined, asOf: x.asOf ?? undefined, problem: x.problem,
-    indicators: [], sources: [], startedAt, rules: RULES_VERSION, test: x.test, cutSince: x.cutSince, turnover: x.turnover, ...more,
+    indicators: [], sources: [], startedAt, rules: RULES_VERSION, test: x.test, cutSince: x.cutSince, turnover: x.turnover, note: x.caution, ...more,
   };
 }
 
@@ -232,6 +233,12 @@ export const refreshCrypto = internalAction({
   },
 });
 
+/** A signal given before its company went on the troubled list: withdraw it at the next run, not the next price. */
+function outdated(market: string, symbol: string, phase?: string) {
+  const t = troubled(market, symbol);
+  return !!t && !!phase && (!!t.suspended || PHASES[phase as Phase]?.side === "buy");
+}
+
 export const stockList = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -242,7 +249,7 @@ export const stockList = internalQuery({
       const rows = await ctx.db.query("instruments").withIndex("by_market", (q) => q.eq("market", m)).collect();
       out.push(...rows.filter((i) => tracked(m, i.symbol)).map((i) => ({
         key: i.key, market: m, symbol: i.symbol, name: i.name, currency: i.currency, lastTime: i.lastTime ?? 0,
-        due: ((r) => !r || r.rules !== RULES_VERSION || i.updatedAt >= r.updatedAt || now - r.updatedAt > DAY)(read.get(i.key)),
+        due: ((r) => !r || r.rules !== RULES_VERSION || i.updatedAt >= r.updatedAt || now - r.updatedAt > DAY || outdated(m, i.symbol, r.phase))(read.get(i.key)),
       })));
     }
     return out;
