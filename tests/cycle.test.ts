@@ -6,7 +6,8 @@ import { ensureProfile } from "../convex/lib/access";
 import schema from "../convex/schema";
 import { analyse, DEFAULTS, phaseOf, RULES_VERSION, type Series } from "../lib/cycle/engine";
 import { peak, ratios } from "../lib/cycle/ratios";
-import { highLine, stockSnapshot } from "../lib/cycle/signal";
+import { PHASES } from "../lib/cycle/assets";
+import { highLine, stockSnapshot, toSignal } from "../lib/cycle/signal";
 import { fillNote, typicalTurnover } from "../lib/cycle/liquidity";
 import luck from "../lib/cycle/luck.json";
 import { PLAN, simulate } from "../lib/cycle/simulate";
@@ -214,13 +215,53 @@ describe("US and NSE", () => {
     const t = convexTest(schema, modules);
     const as = await boss(t);
     await send(t, "nse", "SCOM", walk(400, 5));
-    await send(t, "nse", "ARM", walk(400, 6, today - 150 * DAY));
+    await send(t, "nse", "KUKZ", walk(400, 6, today - 150 * DAY));
     await t.run(async (ctx) => { await ctx.db.insert("instruments", { key: "nse:nse_phase3_research", market: "nse", symbol: "nse_phase3_research", name: "x", currency: "KES", updatedAt: 1 }); });
     await t.action(internal.cycle.refreshStocks, {});
     const board = (await as.query(api.signals.board, { market: "nse", horizon: "all" }))!;
-    expect(board.map((s) => s.symbol).sort()).toEqual(["ARM", "SCOM"]);
-    expect(board.find((s) => s.symbol === "ARM")!.analytics.reasons![0]).toContain("may be suspended or rarely traded");
+    expect(board.map((s) => s.symbol).sort()).toEqual(["KUKZ", "SCOM"]);
+    expect(board.find((s) => s.symbol === "KUKZ")!.analytics.reasons![0]).toContain("may be suspended or rarely traded");
     expect((await as.query(api.cycle.evidence, { market: "nse" }))!.total).toBe(2);
+  });
+
+  test("a troubled company never gets a buy signal, however cheap it looks", () => {
+    const at = (symbol: string, seed: number, market: "nse" | "us" = "nse") => stockSnapshot({ market, symbol, currency: "KES" }, walk(500, seed), Date.now());
+    const sides = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const plain = at("SCOM", seed);
+      if (!plain.phase) continue;
+      const side = PHASES[plain.phase].side;
+      sides.add(side);
+      const umeme = at("UMME", seed);
+      expect(at("UMME", seed, "us").phase).toBe(plain.phase); // only the Nairobi listing is meant
+      if (side === "buy") {
+        expect(umeme.phase).toBeNull();
+        expect(umeme.problem).toMatch(/no operating business.*held back/);
+        expect(toSignal(umeme, Date.now())).toMatchObject({ side: "neutral", action: "WAIT", confidence: 0 });
+      } else {
+        expect(umeme).toMatchObject({ phase: plain.phase, cutSince: plain.cutSince }); // someone who holds it still hears "sell"
+        expect(toSignal(umeme, Date.now())!.analytics.reasons[0]).toMatch(/no operating business/);
+      }
+      expect(at("TCL", seed)).toMatchObject({ phase: null, problem: expect.stringMatching(/can't buy or sell it/) });
+    }
+    expect([...sides].sort()).toEqual(["buy", "sell"]);
+  });
+
+  test("a buy signal already showing is withdrawn at the next run, without waiting for a new price", async () => {
+    const t = convexTest(schema, modules);
+    const as = await boss(t);
+    let seed = 1;
+    while (stockSnapshot({ market: "nse", symbol: "SCOM", currency: "KES" }, walk(500, seed), Date.now()).phase !== "DCA_MANAGE") seed++;
+    await send(t, "nse", "UMME", walk(500, seed));
+    await t.run(async (ctx) => {
+      const later = Date.now() + 1000;
+      await ctx.db.insert("cycle", { key: "nse:UMME", market: "nse", symbol: "UMME", name: "Umeme", currency: "KES", phase: "DCA_MANAGE", since: 1, price: 6, asOf: today, indicators: [], sources: [], startedAt: 1, rules: RULES_VERSION, updatedAt: later });
+    });
+    expect(await t.action(internal.cycle.refreshStocks, {})).toBe(1);
+    const [s] = (await as.query(api.signals.board, { market: "nse", horizon: "all" }))!;
+    expect(s).toMatchObject({ symbol: "UMME", action: "WAIT" });
+    await t.run(async (ctx) => { const r = (await ctx.db.query("cycle").collect())[0]; await ctx.db.patch(r._id, { updatedAt: Date.now() + 1000 }); });
+    expect(await t.action(internal.cycle.refreshStocks, {})).toBe(0); // done once, not every hour
   });
 
   test("a share split is not read as a bargain", () => {
