@@ -8,6 +8,7 @@ import { MARKET_LABEL, TIMEFRAMES, fmtNum } from "@/lib/format";
 import { isHidden, visibleMarket } from "@/lib/markets";
 import { useInstall } from "@/lib/pwa";
 import { AccessPanel } from "./AccessPanel";
+import { AdviserPanel } from "./AdviserPanel";
 import { AlertSettings } from "./AlertSettings";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { ChartPanel } from "./ChartPanel";
@@ -137,7 +138,7 @@ export function Terminal({ me }: { me: Me }) {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [view, setView] = useState<"desk" | "access">("desk");
+  const [view, setView] = useState<"desk" | "access" | "adviser">("desk");
   const install = useInstall();
   useKeepPush();
 
@@ -187,6 +188,7 @@ export function Terminal({ me }: { me: Me }) {
   }, []);
 
   const isAdmin = me.role === "admin" || me.role === "superadmin";
+  const isSuper = me.role === "superadmin";
   const s = me.settings;
   const canInstall = !install.installed && (install.canPrompt || install.ios);
 
@@ -246,6 +248,16 @@ export function Terminal({ me }: { me: Me }) {
               <span className="text-faint"> at </span>
               {fmtNum(s.riskPct, 2)}% risk
             </button>
+            {isSuper && (
+              <button
+                onClick={() => setView(view === "adviser" ? "desk" : "adviser")}
+                className={`hidden rounded-md border px-3 py-1.5 text-sm font-semibold whitespace-nowrap lg:block ${
+                  view === "adviser" ? "border-brass text-brass" : "border-line hover:border-line-strong"
+                }`}
+              >
+                {view === "adviser" ? "Back to desk" : "Money adviser"}
+              </button>
+            )}
             {isAdmin && (
               <button
                 onClick={() => setView(view === "access" ? "desk" : "access")}
@@ -281,6 +293,8 @@ export function Terminal({ me }: { me: Me }) {
         <div>
           <AccessPanel myRole={me.role} myEmail={me.email} />
         </div>
+      ) : view === "adviser" && isSuper ? (
+        <AdviserPanel />
       ) : (
         <main className="mx-auto max-w-[1600px] space-y-4 px-4 pt-4 pb-6 lg:space-y-5 lg:px-6 lg:py-5">
           {/* Phone filters: market chips on every tab; timeframe chips on Trade, and on Signals when filtering by horizon. */}
@@ -401,6 +415,7 @@ export function Terminal({ me }: { me: Me }) {
           onAlerts={() => setAlertsOpen(true)}
           onInstall={() => setInstallOpen(true)}
           onPeople={() => setView("access")}
+          onAdviser={isSuper ? () => setView("adviser") : undefined}
           onSignOut={() => void signOut()}
         />
       )}

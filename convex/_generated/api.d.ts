@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as adviser from "../adviser.js";
 import type * as auth from "../auth.js";
 import type * as candles from "../candles.js";
 import type * as crons from "../crons.js";
@@ -31,6 +32,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "adviser": typeof adviser;
   "auth": typeof auth;
   "candles": typeof candles;
   "crons": typeof crons;

@@ -90,3 +90,13 @@ npm test            # backend, sizing and bot-payload contract tests (no network
 ```
 
 Times are Unix seconds. Field-level validators are in `convex/ingest.ts`. 5-minute candles are rolled up into hourly and daily bars on arrival. 5-minute bars are kept for 45 days and hourly bars for two years.
+
+## Money adviser (super admin only)
+
+Settings on this platform's Convex deployment:
+
+- `GROQ_API_KEY`: turns the chat on. The purchase check works without it. `ADVISER_MODEL` is optional.
+- `FINANCE_SHARE_URL`: the company platform's Convex site address (`https://….convex.site`).
+- `FINANCE_SHARE_SECRET`: a long random value, 32 characters or more, set to the same value on the company platform.
+
+Tax rules, their sources and the date they were checked are in `lib/tax/kenya.ts`. Check them again after each Finance Act.

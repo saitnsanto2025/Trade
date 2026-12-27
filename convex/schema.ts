@@ -270,6 +270,28 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_endpoint", ["endpoint"]),
 
+  // Super admin only: the company's latest monthly totals (one row), and the talk with the money adviser.
+  companyBooks: defineTable({
+    business: v.string(),
+    etims: v.boolean(),
+    asOf: v.number(),
+    outstanding: v.number(),
+    months: v.array(v.object({
+      month: v.string(),
+      received: v.number(),
+      invoiced: v.number(),
+      vat: v.number(),
+      spent: v.array(v.object({ category: v.string(), amount: v.number() })),
+    })),
+  }),
+
+  adviserMessages: defineTable({
+    userId: v.id("users"),
+    role: v.union(v.literal("user"), v.literal("assistant")),
+    text: v.string(),
+    at: v.number(),
+  }).index("by_user_at", ["userId", "at"]),
+
   // How far each market is from passing its validation test.
   readiness: defineTable({
     market,
