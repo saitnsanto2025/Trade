@@ -70,6 +70,17 @@ describe("tax arithmetic, against figures worked out by hand", () => {
     expect(route(buy({ item: "land", rural: true }), "company").profit).toBeCloseTo(4_080_000 / 0.7, 0);
   });
 
+  test("a part owner: the dividend is sized so your part covers the price; tax on you is unchanged", () => {
+    const all = comparePurchase(buy());
+    const part = comparePurchase(buy({ share: 0.4 }));
+    expect(all.payout).toBeNull();
+    expect(part.payout! * 0.4 * 0.95).toBeCloseTo(4_000_000, 0);
+    expect(part.routes.map((r) => r.profit)).toEqual(all.routes.map((r) => r.profit));
+    expect(part.notes.join()).toMatch(/other owners get 60%/);
+    expect(comparePurchase(buy({ share: 0.4, privateUse: true })).notes.join()).toMatch(/written agreement/);
+    for (const share of [0, -1, 1.2, NaN]) expect(() => comparePurchase(buy({ share }))).toThrow();
+  });
+
   test("the steps always add up to the total", () => {
     for (const item of ["car", "van", "computer", "furniture", "commercial", "rental", "land", "home"] as const)
       for (const privateUse of [true, false])
@@ -85,6 +96,11 @@ describe("reading the books", () => {
     expect(b).toMatchObject({ invoiced: 1200, costs: 360, owner: 240, equipment: 84, taxes: 60, profit: 840 });
     expect(b.tax).toBeCloseTo(252);
     expect(b.flags.join()).toMatch(/Personal, family/);
+  });
+  test("your part of the profit, after company tax and then dividend tax", () => {
+    const b = readBooks(books({ invoiced: 1000 }), 0.4);
+    expect(b.yours).toBeCloseTo(12_000 * 0.7 * 0.4);
+    expect(b.yoursInHand).toBeCloseTo(12_000 * 0.7 * 0.4 * 0.95);
   });
   test("flags sales over the VAT threshold with no VAT", () => {
     expect(readBooks(books({ invoiced: 500_000 })).flags.join()).toMatch(/KES 5 million/);
@@ -147,6 +163,25 @@ describe("the adviser", () => {
     expect(JSON.parse(String(calls[2].init.body)).messages.map((m: { content: string }) => m.content).slice(1)).toEqual(["A car?", "Let the company buy it.", "Sure?"]);
     await boss.mutation(api.adviser.clear, {});
     expect((await boss.query(api.adviser.state, {})).messages).toEqual([]);
+  });
+
+  test("the owner's share is saved, private, and reaches the AI and its calculator", async () => {
+    const t = convexTest(schema, modules);
+    const boss = await user(t, DEFAULT_SUPERADMIN);
+    const admin = await user(t, "admin@x.co", "admin");
+    await expect(admin.mutation(api.adviser.setShare, { sharePct: 90 })).rejects.toThrow();
+    await expect(boss.mutation(api.adviser.setShare, { sharePct: 0 })).rejects.toThrow();
+    expect((await boss.query(api.adviser.state, {})).sharePct).toBeNull();
+    await boss.mutation(api.adviser.setShare, { sharePct: 50 });
+    await boss.mutation(api.adviser.setShare, { sharePct: 40 });
+    expect((await boss.query(api.adviser.state, {})).sharePct).toBe(40);
+    const args = JSON.stringify({ item: "car", price: 4_000_000, privateUse: false, vatRegistered: true, pay: 0, years: 4, rural: false });
+    answers = [() => Response.json({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "c", type: "function", function: { name: "compare_purchase", arguments: args } }] } }] }), says("ok")];
+    await boss.action(api.adviser.ask, { question: "q" });
+    const sent = JSON.parse(String(calls[1].init.body)).messages;
+    expect(sent[0].content).toMatch(/holds 40% of the company; other people hold the other 60%/);
+    expect(sent.at(-1).content).toContain('"totalDividendCompanyMustPayAllOwners":10526316');
+    expect(instructions(null, 0)).toMatch(/don't know how much of the company/);
   });
 
   test("a failed answer is explained and nothing is saved", async () => {
