@@ -7,6 +7,7 @@ import { api } from "@/convex/_generated/api";
 import { fillNote } from "@/lib/cycle/liquidity";
 import { PHASES } from "@/lib/cycle/assets";
 import { MARKET_LABEL, fmtDate, fmtMoney, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
+import { PriceCredit } from "./PriceCredit";
 import { useNow } from "./TicketPanel";
 
 type Plans = NonNullable<FunctionReturnType<typeof api.plans.mine>>;
@@ -342,6 +343,7 @@ export function MyPlanView({ plans, choices, act }: { plans: PlanRow[] | null; c
           <>
             <div className="grid items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">{plans.map((p) => <PlanCard key={p.id} p={p} act={act} />)}</div>
             <p className="text-xs text-faint">Your weekly saving is added every Monday by itself. This only keeps records: nothing is bought or sold for you.</p>
+            {plans.some((p) => p.market === "nse") && <PriceCredit />}
           </>
         )}
       </div>
