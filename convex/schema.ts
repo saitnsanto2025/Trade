@@ -285,6 +285,11 @@ export default defineSchema({
     })),
   }),
 
+  adviserProfiles: defineTable({
+    userId: v.id("users"),
+    sharePct: v.number(), // how much of the company the super admin owns
+  }).index("by_userId", ["userId"]),
+
   adviserMessages: defineTable({
     userId: v.id("users"),
     role: v.union(v.literal("user"), v.literal("assistant")),

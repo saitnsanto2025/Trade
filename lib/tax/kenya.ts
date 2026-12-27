@@ -38,6 +38,8 @@ export const RULES: Rule[] = [
   { title: "Writing off what the company buys", text: "Vehicles, computers and software 25% a year. Furniture and commercial buildings 10% a year. For a car that isn't a commercial vehicle, only the first KES 3 million counts.", source: "Income Tax Act, Second Schedule", url: ITA },
   { title: "VAT", text: "16%. Registration is required from KES 5 million of taxable sales in 12 months. VAT on business purchases can be claimed back, but not on passenger cars, their repairs, restaurants or entertainment, unless that is the business itself.", source: "PwC Kenya, Other taxes; VAT Act, s.17(4)", url: "https://www.kra.go.ke/images/publications/Value-Added-Tax-Act-2026.pdf" },
   { title: "Selling property or shares", text: "15% of the gain. Shares listed on the Nairobi exchange are exempt. So is your own home if you lived in it for the three years before selling.", source: "PwC Kenya, Other taxes; Income Tax Act, First Schedule para 36", url: `${PWC}/corporate/other-taxes` },
+  { title: "Owning part of a company", text: "Dividends normally follow the shares, so paying one owner means paying the others too. Ordinary decisions pass with more than half the votes. Major ones, a special resolution, need 75%, so an owner with more than 25% can block those but can't push anything through alone.", source: "Chambers, Corporate Governance 2026; Companies Act 2015", url: "https://gpg-pdf.chambers.com/corporate-governance-2026/410/" },
+  { title: "Dealing with your own company", text: "The other shareholders must approve loans to a director and large sales of property between the company and a director. A director must declare any personal interest in a deal.", source: "Companies Act 2015, s.151, s.158 and s.164", url: "https://www.sheriaplex.com/kenya-acts/3244-section-164-loans-to-directors-to-be-approved-by-members" },
   { title: "Moving property to a spouse, family or your own company", text: "A transfer to a spouse, immediate family, or a company owned 100% by you or your family isn't treated as a sale for capital gains tax. Stamp duty is a separate question.", source: "Income Tax Act, Eighth Schedule para 6(2)", url: ITA },
   { title: "Stamp duty", text: "4% on property in towns, 2% in rural areas, 1% on unlisted shares. Listed shares are exempt.", source: "PwC Kenya, Other taxes", url: `${PWC}/corporate/other-taxes` },
   { title: "Rent from homes", text: "Up to KES 15 million of rent a year can be taxed at a flat 7.5% of the rent, with no costs deducted. The return is due by the 20th of the next month.", source: "PwC Kenya, Personal income", url: `${PWC}/individual/taxes-on-personal-income` },
@@ -107,9 +109,10 @@ export type Purchase = {
   pay: number; // your taxable pay a year now
   years: number; // how long it is kept
   rural: boolean;
+  share?: number; // your part of the company, 0 to 1; left out means all of it
 };
 export type Route = { key: "company" | "dividend" | "pay"; title: string; profit: number; tax: number; steps: { label: string; amount: number }[] };
-export type Comparison = { routes: Route[]; best: Route["key"]; gap: number; notes: string[] };
+export type Comparison = { routes: Route[]; best: Route["key"]; gap: number; notes: string[]; payout: number | null };
 
 /**
  * How much company profit, before tax, each way of paying uses up. Relief is
@@ -117,6 +120,8 @@ export type Comparison = { routes: Route[]; best: Route["key"]; gap: number; not
  */
 export function comparePurchase(p: Purchase): Comparison {
   const item = ITEMS[p.item];
+  const share = p.share ?? 1;
+  if (!(share > 0 && share <= 1)) throw new Error("Your share must be between 0 and 100%.");
   if (!(p.price > 0) || !(p.years > 0) || p.pay < 0) throw new Error("Enter a price and how long you'd keep it.");
   const duty = item.land ? p.price * (p.rural ? 0.02 : 0.04) : 0;
   const cost = p.price + duty;
@@ -157,6 +162,16 @@ export function comparePurchase(p: Purchase): Comparison {
   if (p.item === "rental" || p.item === "land" || p.item === "commercial") notes.push("If the company owns it, getting the sale money out to you later costs another 5% dividend tax. Compare that with the protection a company gives.");
   if (p.item === "commercial") notes.push("A commercial building can carry 16% VAT. Ask the seller before you agree a price; it isn't in these figures.");
 
+  // Dividends follow the shares: to pay you, the company pays every owner.
+  const payout = share < 1 ? cost / (1 - DIVIDEND_TAX) / share : null;
+  if (payout) {
+    const others = Math.round((1 - share) * 1000) / 10;
+    notes.push(`The other owners get ${others}% of any dividend, so the company would have to pay out KES ${Math.round(payout).toLocaleString("en-US")} in all for you to afford this.`);
+    if (privately) notes.push("The company's money is partly the other owners'. Get their written agreement before it pays for anything you or your family will use.");
+    else notes.push(`If the company buys it, the company owns it. Your part of its value is ${Math.round(share * 1000) / 10}%, not all of it.`);
+    notes.push("Extra salary goes only to you, so the other owners or directors need to agree, and it has to be fair pay for the work you do.");
+  }
+
   const own = (key: "dividend" | "pay", title: string, profit: number, label: string): Route => ({
     key, title, profit, tax: profit - p.price,
     steps: [{ label: "Price", amount: p.price }, ...(duty ? [{ label: "Stamp duty", amount: duty }] : []), { label, amount: profit - cost }],
@@ -170,7 +185,7 @@ export function comparePurchase(p: Purchase): Comparison {
   // On a tie, keep it in your own name: simpler, and yours to sell.
   const best = [...routes.slice(1), routes[0]].find((r) => r.profit <= low * 1.005)!;
   const others = routes.filter((r) => r.key !== best.key).map((r) => r.profit);
-  return { routes, best: best.key, gap: Math.max(0, Math.min(...others) - best.profit), notes };
+  return { routes, best: best.key, gap: Math.max(0, Math.min(...others) - best.profit), notes, payout };
 }
 
 export type Snapshot = {
@@ -185,7 +200,7 @@ const OWNER_SPEND = ["Personal", "Family & Support", "Savings & Investments"];
 export const VAT_THRESHOLD = 5_000_000;
 
 /** The last 12 months of the company's books, and what needs attention in them. */
-export function readBooks(s: Snapshot) {
+export function readBooks(s: Snapshot, share = 1) {
   const year = s.months.slice(-12);
   const sum = (f: (m: Snapshot["months"][number]) => number) => year.reduce((a, m) => a + f(m), 0);
   const spent = new Map<string, number>();
@@ -205,7 +220,9 @@ export function readBooks(s: Snapshot) {
   if (!s.etims) flags.push("eTIMS is switched off in the company's settings. Without electronic invoices, your customers can't claim what they pay you.");
   if (invoiced > 0 && costs <= 0) flags.push("Almost no costs are recorded. Any missing cost means paying tax you don't owe.");
   if (invoiced <= 0 && all <= 0) flags.push("The company's books have no invoices or costs for the last 12 months, so nothing can be worked out from them yet.");
+  const afterTax = Math.max(0, profit) * (1 - COMPANY_TAX);
   return {
+    yours: afterTax * share, yoursInHand: afterTax * share * (1 - DIVIDEND_TAX),
     invoiced, received: sum((m) => m.received), costs, equipment, owner, taxes, vat, profit,
     tax: Math.max(0, profit) * COMPANY_TAX,
     top: [...spent].filter(([k]) => !OWNER_SPEND.includes(k)).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([category, amount]) => ({ category, amount })),

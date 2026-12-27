@@ -128,10 +128,49 @@ function Chat({ messages, ready }: { messages: { id: string; role: string; text:
   );
 }
 
+/** How much of the company the owner holds: asked once, changed any time. */
+function Ownership({ sharePct }: { sharePct: number | null }) {
+  const save = useMutation(api.adviser.setShare);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const editing = sharePct === null || draft !== null;
+  async function submit() {
+    const n = Number((draft ?? "").replace(",", ".").replace("%", ""));
+    if (!(n > 0 && n <= 100)) return setError("Enter a number from 1 to 100.");
+    try {
+      await save({ sharePct: n });
+      setError(null);
+      setDraft(null);
+    } catch {
+      setError("That wasn't saved. Try again.");
+    }
+  }
+  return (
+    <section className="rounded-lg border border-line bg-panel px-4 py-3">
+      {editing ? (
+        <form className="flex flex-wrap items-center gap-x-3 gap-y-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <label htmlFor="share" className="font-semibold">How much of the company do you own?</label>
+          <span className="flex items-center gap-2">
+            <input id="share" inputMode="decimal" value={draft ?? ""} onChange={(e) => setDraft(e.target.value)} className="num w-20 rounded-md border border-line bg-ink px-3 py-1.5 outline-none focus:border-brass" /> %
+          </span>
+          <button type="submit" className="rounded-md bg-brass px-3 py-1.5 font-semibold text-ink">Save</button>
+          {sharePct === null && <span className="text-sm text-muted">Until you say, the figures assume you own all of it.</span>}
+          {error && <span role="alert" className="text-sm text-sell">{error}</span>}
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p>You own <strong className="num">{sharePct}%</strong> of the company. {sharePct < 100 && "The figures and advice allow for the other owners."}</p>
+          <button onClick={() => setDraft(String(sharePct))} className="text-sm text-muted hover:text-text">Change</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 const toNumber = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0;
 const withCommas = (s: string) => (toNumber(s) ? fmtNum(Math.round(toNumber(s)), 0) : "");
 
-function PurchaseCheck({ charges }: { charges: boolean }) {
+function PurchaseCheck({ charges, share }: { charges: boolean; share: number }) {
   const [item, setItem] = useState<Item>("car");
   const [price, setPrice] = useState("4,000,000");
   const [pay, setPay] = useState("1,200,000");
@@ -142,7 +181,7 @@ function PurchaseCheck({ charges }: { charges: boolean }) {
   const vatRegistered = vat ?? charges;
   const spec = ITEMS[item];
   const ready = toNumber(price) > 0 && toNumber(years) > 0;
-  const r = ready ? comparePurchase({ item, price: toNumber(price), privateUse, vatRegistered, pay: toNumber(pay), years: Math.min(20, toNumber(years)), rural }) : null;
+  const r = ready ? comparePurchase({ item, price: toNumber(price), privateUse, vatRegistered, pay: toNumber(pay), years: Math.min(20, toNumber(years)), rural, share }) : null;
   const most = r ? Math.max(...r.routes.map((x) => x.profit)) : 1;
   const tick = (label: string, on: boolean, set: (v: boolean) => void) => (
     <label className="flex items-center gap-2.5 py-1">
@@ -208,7 +247,7 @@ function PurchaseCheck({ charges }: { charges: boolean }) {
   );
 }
 
-function Books({ books, linkReady }: { books: Snapshot | null; linkReady: boolean }) {
+function Books({ books, linkReady, sharePct }: { books: Snapshot | null; linkReady: boolean; sharePct: number | null }) {
   const refresh = useAction(api.adviser.refreshBooks);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -233,12 +272,14 @@ function Books({ books, linkReady }: { books: Snapshot | null; linkReady: boolea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkReady]);
 
-  const b = books && readBooks(books);
+  const part = sharePct !== null && sharePct < 100;
+  const b = books && readBooks(books, (sharePct ?? 100) / 100);
   const rows: [string, number][] = b && books ? [
     ["Sales invoiced, before VAT", b.invoiced],
     ["Running costs", b.costs],
     ["Rough profit", b.profit],
     ["Rough company tax at 30%", b.tax],
+    ...(part ? [[`Your ${sharePct}% of profit after tax`, b.yours], ["In your hand if it were all paid out", b.yoursInHand]] as [string, number][] : []),
     ["VAT on your invoices", b.vat],
     ["Money received", b.received],
     ["Invoices not yet paid", books.outstanding],
@@ -250,7 +291,7 @@ function Books({ books, linkReady }: { books: Snapshot | null; linkReady: boolea
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
           <h2 className="font-semibold">{books?.business ?? "Your company's books"}</h2>
-          {books && <p className="mt-0.5 text-sm text-muted">Last 12 months, updated {relTime(books.asOf)}</p>}
+          {books && <p className="mt-0.5 text-sm text-muted">{part ? "The whole company, last" : "Last"} 12 months, updated {relTime(books.asOf)}</p>}
         </div>
         {linkReady && <button onClick={() => void load()} disabled={busy} className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-line-strong disabled:opacity-60">{busy ? "Updating…" : "Update"}</button>}
       </div>
@@ -299,13 +340,14 @@ export function AdviserPanel() {
           {AMNESTY.text} <a href={AMNESTY.url} target="_blank" rel="noreferrer" className="font-semibold text-brass underline">Read KRA&apos;s rules</a>
         </p>
       )}
+      {data && <Ownership sharePct={data.sharePct} />}
       {data ? (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-5">
             <Chat messages={data.messages} ready={data.chatReady} />
-            <Books books={data.books} linkReady={data.linkReady} />
+            <Books books={data.books} linkReady={data.linkReady} sharePct={data.sharePct} />
           </div>
-          <PurchaseCheck charges={!data.books || readBooks(data.books).vat > 0} />
+          <PurchaseCheck charges={!data.books || readBooks(data.books).vat > 0} share={(data.sharePct ?? 100) / 100} />
         </div>
       ) : (
         <p className="text-muted">Opening…</p>
