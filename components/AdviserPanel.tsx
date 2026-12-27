@@ -1,0 +1,348 @@
+"use client";
+
+import { useAction, useMutation, useQuery } from "convex/react";
+import { useEffect, useRef, useState } from "react";
+import { api } from "@/convex/_generated/api";
+import { fmtDate, fmtNum, relTime } from "@/lib/format";
+import { AMNESTY, CHECKED, ITEMS, RULES, comparePurchase, readBooks, type Item, type Snapshot } from "@/lib/tax/kenya";
+
+const kes = (n: number) => `${n < 0 ? "−" : ""}KES ${fmtNum(Math.abs(Math.round(n)), 0)}`;
+const FIELD = "mt-1.5 w-full rounded-md border border-line bg-ink px-3 py-2 outline-none focus:border-brass";
+const HOUR = 3_600_000;
+
+const STARTERS = [
+  "What's the cheapest legal way to take money out of my company?",
+  "Should my company or a family trust own my next property?",
+  "What should I fix in my company's books before KRA looks?",
+];
+
+/** Paragraphs, "- " lists and **bold**: all the adviser is told to use. */
+function Answer({ text }: { text: string }) {
+  const bold = (s: string) => s.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
+  const blocks: { list: boolean; lines: string[] }[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim().replace(/^#+\s*/, "");
+    if (!line) {
+      blocks.push({ list: false, lines: [] });
+      continue;
+    }
+    const list = /^[-*•]\s+/.test(line);
+    const last = blocks[blocks.length - 1];
+    if (last && last.list === list && last.lines.length) last.lines.push(line.replace(/^[-*•]\s+/, ""));
+    else blocks.push({ list, lines: [line.replace(/^[-*•]\s+/, "")] });
+  }
+  return (
+    <div className="space-y-2.5 leading-relaxed">
+      {blocks.filter((b) => b.lines.length).map((b, i) =>
+        b.list ? (
+          <ul key={i} className="list-disc space-y-1 pl-5">{b.lines.map((l, j) => <li key={j}>{bold(l)}</li>)}</ul>
+        ) : (
+          b.lines.map((l, j) => <p key={`${i}-${j}`}>{bold(l)}</p>)
+        ),
+      )}
+    </div>
+  );
+}
+
+function Chat({ messages, ready }: { messages: { id: string; role: string; text: string; at: number }[]; ready: boolean }) {
+  const ask = useAction(api.adviser.ask);
+  const clear = useMutation(api.adviser.clear);
+  const [draft, setDraft] = useState("");
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollTo({ top: box.current.scrollHeight });
+  }, [messages.length, waiting]);
+
+  async function send(text: string) {
+    const question = text.trim();
+    if (!question || waiting) return;
+    setError(null);
+    setDraft("");
+    setWaiting(question);
+    try {
+      const r = await ask({ question });
+      if (!r.ok) {
+        setError(r.error);
+        setDraft(question);
+      }
+    } catch {
+      setError("That didn't go through. Check your connection and try again.");
+      setDraft(question);
+    }
+    setWaiting(null);
+  }
+
+  return (
+    <section className="flex flex-col rounded-lg border border-line bg-panel">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <h2 className="font-semibold">Ask</h2>
+        {messages.length > 0 && (
+          <button onClick={() => window.confirm("Delete this whole conversation?") && void clear({})} className="text-sm text-muted hover:text-text">
+            Delete conversation
+          </button>
+        )}
+      </div>
+      <div ref={box} aria-live="polite" className="scrollbar-thin max-h-[60vh] space-y-4 overflow-y-auto px-4 py-4">
+        {!ready && (
+          <p className="text-muted">The chat needs an AI key before it can answer. In the Convex dashboard for this platform, add <code>GROQ_API_KEY</code>. The purchase check works without it.</p>
+        )}
+        {ready && messages.length === 0 && !waiting && (
+          <div className="space-y-2">
+            <p className="text-muted">Ask about tax, buying through the company, trusts, offshore companies or banking. For example:</p>
+            {STARTERS.map((s) => (
+              <button key={s} onClick={() => void send(s)} className="block w-full rounded-md border border-line px-3 py-2.5 text-left hover:border-brass">{s}</button>
+            ))}
+          </div>
+        )}
+        {messages.map((m) =>
+          m.role === "user" ? (
+            <p key={m.id} className="ml-8 rounded-lg bg-raised px-3 py-2 break-words whitespace-pre-wrap lg:ml-16">{m.text}</p>
+          ) : (
+            <div key={m.id} className="break-words"><Answer text={m.text} /></div>
+          ),
+        )}
+        {waiting && (
+          <>
+            <p className="ml-8 rounded-lg bg-raised px-3 py-2 break-words whitespace-pre-wrap lg:ml-16">{waiting}</p>
+            <p className="text-muted">Working it out…</p>
+          </>
+        )}
+      </div>
+      {error && <p role="alert" className="mx-4 mb-3 rounded-md border border-sell/40 bg-sell-soft px-3 py-2 text-sm">{error}</p>}
+      <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); void send(draft); }}>
+        <textarea
+          aria-label="Your question"
+          rows={2}
+          maxLength={2000}
+          value={draft}
+          disabled={!ready}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="I want to buy a car for KES 4 million. How should I do it?"
+          className="min-w-0 flex-1 resize-none rounded-md border border-line bg-ink px-3 py-2 outline-none focus:border-brass disabled:opacity-60"
+        />
+        <button type="submit" disabled={!ready || !!waiting || !draft.trim()} className="rounded-md bg-brass px-4 py-2.5 font-semibold text-ink disabled:opacity-50">Ask</button>
+      </form>
+    </section>
+  );
+}
+
+const toNumber = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0;
+const withCommas = (s: string) => (toNumber(s) ? fmtNum(Math.round(toNumber(s)), 0) : "");
+
+function PurchaseCheck({ charges }: { charges: boolean }) {
+  const [item, setItem] = useState<Item>("car");
+  const [price, setPrice] = useState("4,000,000");
+  const [pay, setPay] = useState("1,200,000");
+  const [years, setYears] = useState("4");
+  const [privateUse, setPrivateUse] = useState(false);
+  const [vat, setVat] = useState<boolean | null>(null);
+  const [rural, setRural] = useState(false);
+  const vatRegistered = vat ?? charges;
+  const spec = ITEMS[item];
+  const ready = toNumber(price) > 0 && toNumber(years) > 0;
+  const r = ready ? comparePurchase({ item, price: toNumber(price), privateUse, vatRegistered, pay: toNumber(pay), years: Math.min(20, toNumber(years)), rural }) : null;
+  const most = r ? Math.max(...r.routes.map((x) => x.profit)) : 1;
+  const tick = (label: string, on: boolean, set: (v: boolean) => void) => (
+    <label className="flex items-center gap-2.5 py-1">
+      <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="h-5 w-5 accent-[var(--color-brass)]" />
+      {label}
+    </label>
+  );
+
+  return (
+    <section className="rounded-lg border border-line bg-panel">
+      <div className="border-b border-line px-4 py-3">
+        <h2 className="font-semibold">Before you buy something</h2>
+        <p className="mt-0.5 text-sm text-muted">How much company profit, before tax, each way of paying uses up. Lower is better.</p>
+      </div>
+      <div className="grid gap-x-4 gap-y-3 px-4 py-4 sm:grid-cols-2">
+        <label><span className="text-sm font-semibold">What is it?</span>
+          <select value={item} onChange={(e) => setItem(e.target.value as Item)} className={FIELD}>
+            {(Object.keys(ITEMS) as Item[]).map((k) => <option key={k} value={k}>{ITEMS[k].label}</option>)}
+          </select>
+        </label>
+        <label><span className="text-sm font-semibold">Price in KES{spec.vat ? ", with VAT" : ""}</span>
+          <input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} onBlur={() => setPrice(withCommas(price))} className={`num ${FIELD}`} />
+        </label>
+        <label><span className="text-sm font-semibold">Your taxable pay a year now, in KES</span>
+          <input inputMode="numeric" value={pay} onChange={(e) => setPay(e.target.value)} onBlur={() => setPay(withCommas(pay) || "0")} className={`num ${FIELD}`} />
+        </label>
+        <label><span className="text-sm font-semibold">Years you&apos;d keep it</span>
+          <input inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value)} className={`num ${FIELD}`} />
+        </label>
+        <div className="sm:col-span-2">
+          {item !== "home" && item !== "rental" && tick("My family or I would also use it", privateUse, setPrivateUse)}
+          {spec.vat && tick("The company is registered for VAT", vatRegistered, setVat)}
+          {spec.land && tick("It's outside a town", rural, setRural)}
+        </div>
+      </div>
+      {r ? (
+        <div className="border-t border-line px-4 py-4">
+          <ul className="space-y-4">
+            {r.routes.map((x) => (
+              <li key={x.key}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <span className="font-semibold">{x.title}{x.key === r.best && <span className="ml-2 rounded bg-brass-soft px-1.5 py-0.5 text-xs text-brass">Cheapest</span>}</span>
+                  <span className="num font-semibold">{kes(x.profit)}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 rounded-full bg-raised"><div className={`h-full rounded-full ${x.key === r.best ? "bg-brass" : "bg-line-strong"}`} style={{ width: `${(x.profit / most) * 100}%` }} /></div>
+                <dl className="mt-1.5 text-sm text-muted">
+                  {x.steps.filter((s) => Math.round(s.amount) !== 0).map((s) => (
+                    <div key={s.label} className="flex justify-between gap-4"><dt>{s.label}</dt><dd className="num whitespace-nowrap">{kes(s.amount)}</dd></div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-4 list-disc space-y-1 border-t border-line/60 pt-3 pl-5 text-sm">
+            {r.notes.map((n) => <li key={n}>{n}</li>)}
+          </ul>
+          <p className="mt-3 text-xs text-faint">Assumes you live in Kenya and the company makes enough profit. Leaves out NSSF, running costs and what you&apos;d sell it for.</p>
+        </div>
+      ) : (
+        <p className="border-t border-line px-4 py-4 text-muted">Enter a price and how long you&apos;d keep it.</p>
+      )}
+    </section>
+  );
+}
+
+function Books({ books, linkReady }: { books: Snapshot | null; linkReady: boolean }) {
+  const refresh = useAction(api.adviser.refreshBooks);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const tried = useRef(false);
+  const load = async () => {
+    setBusy(true);
+    try {
+      const r = await refresh({});
+      setError(r.ok ? null : r.error);
+    } catch {
+      setError("The books couldn't be updated. Try again in a minute.");
+    }
+    setBusy(false);
+  };
+  // Bring the figures up to date when the page opens, if they're over an hour old.
+  useEffect(() => {
+    if (tried.current || !linkReady) return;
+    tried.current = true;
+    if (books && Date.now() - books.asOf < HOUR) return;
+    const t = setTimeout(() => void load());
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkReady]);
+
+  const b = books && readBooks(books);
+  const rows: [string, number][] = b && books ? [
+    ["Sales invoiced, before VAT", b.invoiced],
+    ["Running costs", b.costs],
+    ["Rough profit", b.profit],
+    ["Rough company tax at 30%", b.tax],
+    ["VAT on your invoices", b.vat],
+    ["Money received", b.received],
+    ["Invoices not yet paid", books.outstanding],
+    ["Equipment bought", b.equipment],
+    ["Personal and family spending", b.owner],
+  ] : [];
+  return (
+    <section className="rounded-lg border border-line bg-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <div>
+          <h2 className="font-semibold">{books?.business ?? "Your company's books"}</h2>
+          {books && <p className="mt-0.5 text-sm text-muted">Last 12 months, updated {relTime(books.asOf)}</p>}
+        </div>
+        {linkReady && <button onClick={() => void load()} disabled={busy} className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-line-strong disabled:opacity-60">{busy ? "Updating…" : "Update"}</button>}
+      </div>
+      {error && <p role="alert" className="mx-4 mt-3 rounded-md border border-sell/40 bg-sell-soft px-3 py-2 text-sm">{error}</p>}
+      {b ? (
+        <div className="px-4 py-4">
+          <dl>
+            {rows.map(([label, n]) => (
+              <div key={label} className="flex justify-between gap-4 border-b border-line/60 py-1.5 last:border-b-0"><dt className="text-muted">{label}</dt><dd className="num font-semibold whitespace-nowrap">{kes(n)}</dd></div>
+            ))}
+          </dl>
+          {b.flags.length > 0 && (
+            <>
+              <h3 className="mt-4 font-semibold">Needs attention</h3>
+              <ul className="mt-1.5 list-disc space-y-1.5 pl-5 text-sm">{b.flags.map((f) => <li key={f}>{f}</li>)}</ul>
+            </>
+          )}
+          <p className="mt-3 text-xs text-faint">Worked out from what is recorded on the company platform. It isn&apos;t a tax return: write-offs, salaries or costs that aren&apos;t recorded there will change it.</p>
+        </div>
+      ) : (
+        <p className="px-4 py-4 text-muted">
+          {linkReady ? (busy ? "Fetching your figures…" : "No figures yet.") : <>Not connected yet. Add <code>FINANCE_SHARE_URL</code> and <code>FINANCE_SHARE_SECRET</code> in the Convex dashboard for this platform.</>}
+        </p>
+      )}
+    </section>
+  );
+}
+
+const STRUCTURE = [
+  { name: "Family trust at the top", video: "Irrevocable trust", does: "Owns the holding company and family property, so it passes to your children without being sold or split. Moving property into a registered family trust has no capital gains tax or stamp duty.", cost: "You no longer own what you put in. It can't trade, must be registered, name who really benefits and file every year. Its income is still taxed." },
+  { name: "Holding company", video: "Wyoming holding company", does: "Owns your other companies. Dividends paid up to it are not taxed if it holds at least 12.5% of the votes, so profit from one business can fund another.", cost: "Its own accounts and returns. Registering it abroad doesn't help: run from Kenya, it's taxed as Kenyan. Money reaching you is still taxed at 5%." },
+  { name: "A company for each business", video: "Operating, media, rentals and property companies", does: "A debt or lawsuit in one usually can't reach the others. The company that owns a building can rent it to the one that trades from it.", cost: "Accounts and returns for each one, and real prices and contracts between them. Banks often ask you to guarantee loans personally, which undoes the protection." },
+];
+
+export function AdviserPanel() {
+  const data = useQuery(api.adviser.state, {});
+  const [now] = useState(() => Date.now());
+  return (
+    <main className="mx-auto max-w-[1300px] space-y-5 px-4 py-6 lg:px-6 lg:py-8">
+      <div>
+        <h1 className="text-2xl font-semibold">Money adviser</h1>
+        <p className="mt-1 max-w-prose text-muted">Legal ways to pay less tax in Kenya, and the best way to buy and own things. Only you can open this page.</p>
+      </div>
+      {now < AMNESTY.until && (
+        <p className="rounded-lg border border-brass/60 bg-brass-soft px-4 py-3">
+          {AMNESTY.text} <a href={AMNESTY.url} target="_blank" rel="noreferrer" className="font-semibold text-brass underline">Read KRA&apos;s rules</a>
+        </p>
+      )}
+      {data ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-5">
+            <Chat messages={data.messages} ready={data.chatReady} />
+            <Books books={data.books} linkReady={data.linkReady} />
+          </div>
+          <PurchaseCheck charges={!data.books || readBooks(data.books).vat > 0} />
+        </div>
+      ) : (
+        <p className="text-muted">Opening…</p>
+      )}
+
+      <section className="rounded-lg border border-line bg-panel">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="font-semibold">The trust and holding company setup, in Kenya</h2>
+          <p className="mt-0.5 max-w-prose text-sm text-muted">The American video shows a way to protect assets. It doesn&apos;t make tax disappear, there or here.</p>
+        </div>
+        <ul>
+          {STRUCTURE.map((s) => (
+            <li key={s.name} className="grid gap-x-6 gap-y-2 border-t border-line/60 px-4 py-4 first:border-t-0 md:grid-cols-[200px_1fr_1fr]">
+              <div><h3 className="font-semibold">{s.name}</h3><p className="text-sm text-muted">In the video: {s.video}</p></div>
+              <p><span className="block text-sm font-semibold text-muted">What it does</span>{s.does}</p>
+              <p><span className="block text-sm font-semibold text-muted">What it costs you</span>{s.cost}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <details className="rounded-lg border border-line bg-panel">
+        <summary className="cursor-pointer px-4 py-3 font-semibold">The {RULES.length} tax rules it uses, checked {fmtDate(CHECKED)}</summary>
+        <ul className="border-t border-line">
+          {RULES.map((r) => (
+            <li key={r.title} className="border-t border-line/60 px-4 py-3 first:border-t-0">
+              <h3 className="font-semibold">{r.title}</h3>
+              <p className="max-w-prose">{r.text}</p>
+              <a href={r.url} target="_blank" rel="noreferrer" className="text-sm text-muted underline hover:text-text">{r.source}</a>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <p className="max-w-prose text-xs leading-relaxed text-faint">
+        This is software, not a licensed tax adviser, and it can be wrong. Have a Kenyan tax adviser or advocate confirm before you sign for a trust, a property or a new company.
+        Your questions and the company&apos;s totals are sent to Groq, the AI service, to write each answer. Tax rules change, usually every July.
+      </p>
+    </main>
+  );
+}

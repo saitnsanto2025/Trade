@@ -108,3 +108,9 @@ export async function requireAdmin(ctx: QueryCtx | MutationCtx) {
   }
   return p;
 }
+
+export async function requireSuperadmin(ctx: QueryCtx | MutationCtx) {
+  const p = await requireApproved(ctx);
+  if (p.role !== "superadmin") throw new Error("Only the super admin can open this.");
+  return p;
+}
