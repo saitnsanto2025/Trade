@@ -7,6 +7,7 @@ import { MARKET_LABEL, TIMEFRAMES, fmtPct, fmtPrice, relTime } from "@/lib/forma
 import { aggregate, atrPct, rsi, trendLabel, volatilityPct, type Candle } from "@/lib/indicators";
 import { STRATEGY } from "@/lib/cycle/signal";
 import { PriceChart, type Level } from "./PriceChart";
+import { PriceCredit } from "./PriceCredit";
 import type { Instrument, Signal } from "./types";
 
 const BARS_PER_YEAR: Record<string, number> = { "5m": 105_120, "1h": 8_760, "1d": 252 };
@@ -143,6 +144,7 @@ export function ChartPanel({
         <Stat label="Range high" value={fmtPrice(hi)} />
         <Stat label="Range low" value={fmtPrice(lo)} />
       </div>
+      {inst?.market === "nse" && <PriceCredit className="border-t border-line px-4 py-2" />}
     </section>
   );
 }

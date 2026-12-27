@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MARKET_LABEL, TIMEFRAMES, fmtDate, fmtMoney, fmtNum, fmtPrice, relTime } from "@/lib/format";
 import { sizePosition, type TraderSettings } from "@/lib/sizing";
+import { PriceCredit } from "./PriceCredit";
 import { actionLabel, sideStyle } from "./TicketPanel";
 import { STRATEGY } from "@/lib/cycle/signal";
 import type { Signal } from "./types";
@@ -55,6 +56,7 @@ export function SignalBoard({
         <div>
           <h2 className="font-semibold">Signals in {marketLabel.toLowerCase() === "all markets" ? "all markets" : marketLabel}</h2>
           {!signals && <p className="text-sm text-muted">Loading…</p>}
+          {signals?.some((s) => s.market === "nse") && <PriceCredit />}
         </div>
         <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
           <input type="checkbox" checked={!allHorizons} onChange={onToggleHorizons} className="h-5 w-5 accent-[#c8a24a]" />
