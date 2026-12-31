@@ -6,12 +6,13 @@ import { instructions } from "../convex/adviser";
 import crons from "../convex/crons";
 import { DEFAULT_SUPERADMIN, ensureProfile } from "../convex/lib/access";
 import schema from "../convex/schema";
+import { NEXT_WORDS, TOPICS, WORDS, nextWords, wordKey } from "../lib/words";
 import { FEEDS, briefDay, briefPrompt, checkBrief, figuresFrom, parseFeed, pickStories, themeFor, type Story } from "../lib/brief";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 const NOW = Date.UTC(2027, 0, 1, 4, 40); // 07:40 in Nairobi
 const story = (over: Partial<Story> = {}): Story => ({ source: "BBC Business", title: "Oil falls 4% to $61", text: "Brent fell.", url: "https://x.test/1", at: NOW - 3_600_000, ...over });
-const rss = (n: number, tag: string) => `<?xml version="1.0"?><rss><channel><title>Feed</title><link>https://feed.test</link>${Array.from({ length: n }, (_, i) => `<item><title><![CDATA[${tag} story ${i} &amp; more]]></title><link>https://${tag}.test/${i}</link><description>&lt;p&gt;It rose 5%.&lt;/p&gt;</description><pubDate>${new Date(NOW - (i + 1) * 3_600_000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+const rss = (n: number, tag: string, base = NOW) => `<?xml version="1.0"?><rss><channel><title>Feed</title><link>https://feed.test</link>${Array.from({ length: n }, (_, i) => `<item><title><![CDATA[${tag} story ${i} &amp; more]]></title><link>https://${tag}.test/${i}</link><description>&lt;p&gt;It rose 5%.&lt;/p&gt;</description><pubDate>${new Date(base - (i + 1) * 3_600_000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
 
 describe("news", () => {
   test("reads a feed: CDATA, escaped HTML and entities; drops items with no safe link or date", () => {
@@ -38,7 +39,38 @@ describe("news", () => {
     }, [story(), story({ title: "Copper up", url: "https://x.test/2" })]);
     expect(news).toMatchObject([{ what: "Oil falls 4% to $61", why: "Fuel may cost less.", source: "BBC Business", url: "https://x.test/1" }, { what: "Copper rose.", why: "" }]);
     expect(ideas).toHaveLength(1);
-    expect(checkBrief("junk", [story()])).toEqual({ news: [], ideas: [] });
+    expect(checkBrief("junk", [story()])).toEqual({ news: [], ideas: [], words: [] });
+  });
+
+  test("words: the starting set is whole and unique, and the AI's are checked", () => {
+    const keys = WORDS.map((w) => wordKey(w.term));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(new Set(NEXT_WORDS.map(wordKey)).size).toBe(NEXT_WORDS.length);
+    for (const w of WORDS) expect([w.meaning, w.how, w.example].every((x) => x.length > 20) && TOPICS.includes(w.topic)).toBe(true);
+    expect(["trust", "trustee", "holding company"].every((k) => keys.includes(k))).toBe(true);
+    expect(nextWords(["money market funds", "Inflation"])).toEqual(["Interest rate", "Compound interest"]);
+    const word = (over: Record<string, unknown>) => ({ term: "Yield", topic: "Investing", meaning: "What it pays.", how: "It moves.", example: "KES 100 pays KES 5.", ...over });
+    const words = (list: unknown[], known: string[] = []) => checkBrief({ words: list }, [], known).words.map((w) => w.term);
+    expect(words([word({}), word({ term: "yields" }), word({ term: "Trusts" }), word({ term: "Rate", how: "It is 9% now." }), word({ term: "Empty", example: "" }), word({ term: "B" }), word({ term: "C" })])).toEqual(["Yield", "B"]);
+    expect(words([word({})], ["Yield"])).toEqual([]);
+  });
+
+  test("a brief that came without words is tried again, and keeps its ideas if that fails", async () => {
+    vi.useFakeTimers({ now: NOW });
+    vi.stubEnv("GROQ_API_KEY", "k");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const t = convexTest(schema, modules);
+    const answers = [{ news: [1, 2, 3].map((id) => ({ id, what: "x", why: "" })), ideas: [{ title: "Idea", how: "h" }] }, null];
+    let calls = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!url.includes("groq")) return new Response(rss(3, `f${FEEDS.findIndex((f) => f.url === url)}`));
+      return Response.json({ choices: [{ message: { content: JSON.stringify(answers[calls++]) } }] });
+    });
+    await t.action(internal.brief.prepare, {});
+    await t.action(internal.brief.prepare, {});
+    expect(calls).toBe(2);
+    expect(await t.run((ctx) => ctx.db.query("briefs").collect())).toMatchObject([{ complete: false, ideas: [{ title: "Idea" }] }]);
+    vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks();
   });
 
   test("the day is Nairobi's, the theme changes daily, and old ideas aren't repeated", () => {
@@ -52,13 +84,15 @@ describe("the morning", () => {
   let ai: () => Response;
   let feeds: (url: string) => Response;
   let asked: number;
-  const good = () => Response.json({ choices: [{ message: { content: JSON.stringify({ news: [1, 2, 3, 4].map((id) => ({ id, what: `News ${"abcd"[id - 1]}.`, why: "It matters." })), ideas: [{ title: "Sell a retainer", how: "h", first: "f", risk: "r" }, { title: "Host a dinner", how: "h", first: "f", risk: "r" }] }) } }] });
+  let known: string[];
+  const good = () => Response.json({ choices: [{ message: { content: JSON.stringify({ news: [1, 2, 3, 4].map((id) => ({ id, what: `News ${"abcd"[id - 1]}.`, why: "It matters." })), ideas: [{ title: "Sell a retainer", how: "h", first: "f", risk: "r" }, { title: "Host a dinner", how: "h", first: "f", risk: "r" }], words: nextWords(known).map((term) => ({ term, topic: "Investing", meaning: "m", how: "h", example: "KES 100." })) }) } }] });
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     vi.stubEnv("GROQ_API_KEY", "k");
     asked = 0;
+    known = [];
     ai = good;
-    feeds = (url) => new Response(rss(3, `f${FEEDS.findIndex((f) => f.url === url)}`));
+    feeds = (url) => new Response(rss(3, `f${FEEDS.findIndex((f) => f.url === url)}`, Date.now()));
     vi.stubGlobal("fetch", async (url: string) => { if (url.includes("groq")) { asked++; return ai(); } return feeds(url); });
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -98,11 +132,33 @@ describe("the morning", () => {
     expect(await inbox(boss)).toHaveLength(0);
     expect(await t.mutation(internal.brief.send, {})).toBe(1);
     expect(await t.mutation(internal.brief.send, {})).toBe(0);
-    expect(await inbox(boss)).toMatchObject([{ title: "Your morning brief", brief: true, body: "• News a.\n• News b.\n• News c.\nIdea: Sell a retainer" }]);
+    expect(await inbox(boss)).toMatchObject([{ title: "Your morning brief", brief: true, body: "• News a.\n• News b.\n• News c.\nIdea: Sell a retainer\nNew words: Money market fund, Inflation" }]);
     expect(await inbox(admin)).toHaveLength(0);
-    expect(await boss.query(api.brief.recent, {})).toMatchObject([{ day: "2027-01-01", complete: true, news: [{ source: expect.any(String) }, {}, {}, {}], ideas: [{}, {}] }]);
-    await expect(admin.query(api.brief.recent, {})).rejects.toThrow();
+    expect(await boss.query(api.brief.day, { day: "2027-01-01" })).toMatchObject({ day: "2027-01-01", complete: true, news: [{ source: expect.any(String) }, {}, {}, {}], ideas: [{}, {}] });
+    await expect(admin.query(api.brief.day, { day: "2027-01-01" })).rejects.toThrow();
+    await expect(admin.query(api.brief.archive, { today: "2027-01-02", paginationOpts: { numItems: 5, cursor: null } })).rejects.toThrow();
     await expect(admin.action(api.brief.now, {})).rejects.toThrow();
+  });
+
+  test("every past day stays, unchanged, and joins the list when its day is over", async () => {
+    const { t, boss } = await setup();
+    const list = async (today: string, numItems = 100) => (await boss.query(api.brief.archive, { today, paginationOpts: { numItems, cursor: null } })).page;
+    await t.action(internal.brief.prepare, {});
+    const first = await boss.query(api.brief.day, { day: "2027-01-01" });
+    expect(await list("2027-01-01")).toEqual([]); // still today's
+    for (let i = 1; i <= 60; i++) {
+      vi.setSystemTime(NOW + i * 86_400_000);
+      known = (await boss.query(api.brief.words, {})).map((w) => w.term);
+      await t.action(internal.brief.prepare, {});
+    }
+    const days = (await list("2027-03-02")).map((x) => x.day);
+    expect(days).toHaveLength(60);
+    expect([days[0], days.at(-1)]).toEqual(["2027-03-01", "2027-01-01"]);
+    expect((await list("2027-03-02", 1))[0]).toEqual({ day: "2027-03-01", stories: 4, ideas: ["Sell a retainer", "Host a dinner"] });
+    expect(await boss.query(api.brief.day, { day: "2027-01-01" })).toEqual(first);
+    const added = await boss.query(api.brief.words, {});
+    expect(added.length).toBeGreaterThan(100);
+    expect(new Set(added.map((w) => wordKey(w.term))).size).toBe(added.length); // never the same word twice
   });
 
   test("without the AI the headlines still go out, and it can be tried again", async () => {
@@ -114,7 +170,7 @@ describe("the morning", () => {
     expect((await inbox(boss))[0].body).toBe("• f1 story 0 & more\n• f2 story 0 & more\n• f3 story 0 & more");
     ai = good;
     expect(await boss.action(api.brief.now, {})).toEqual({ ok: true });
-    expect((await boss.query(api.brief.recent, {}))[0]).toMatchObject({ complete: true });
+    expect(await boss.query(api.brief.day, { day: "2027-01-01" })).toMatchObject({ complete: true });
     expect(await t.mutation(internal.brief.send, {})).toBe(0); // not sent twice
   });
 

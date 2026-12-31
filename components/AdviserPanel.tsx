@@ -1,11 +1,14 @@
 "use client";
 
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { briefDay } from "@/lib/brief";
 import { fmtDate, fmtNum, relTime } from "@/lib/format";
 import { AMNESTY, CHECKED, ITEMS, RULES, comparePurchase, readBooks, type Item, type Snapshot } from "@/lib/tax/kenya";
+import { TOPICS, WORDS, type Word } from "@/lib/words";
+import { useNow } from "./TicketPanel";
 
 const kes = (n: number) => `${n < 0 ? "−" : ""}KES ${fmtNum(Math.abs(Math.round(n)), 0)}`;
 const FIELD = "mt-1.5 w-full rounded-md border border-line bg-ink px-3 py-2 outline-none focus:border-brass";
@@ -45,26 +48,144 @@ function Answer({ text }: { text: string }) {
   );
 }
 
-const longDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const longDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+type BriefData = NonNullable<FunctionReturnType<typeof api.brief.day>>;
 
-/** The morning brief: news with its sources, and two ideas that can be taken to the chat. */
+const wordQuestion = (w: Word) => `Explain "${w.term}" to me more, and how it could matter for my company and my investments.`;
+
+function WordText({ w }: { w: Word }) {
+  return (
+    <>
+      <p>{w.meaning}</p>
+      <p className="mt-2"><span className="font-semibold">How it works: </span>{w.how}</p>
+      <p className="mt-2 text-muted"><span className="font-semibold">Example: </span>{w.example}</p>
+    </>
+  );
+}
+
+/** Every money word explained: the starting set, and those each morning's brief has added. */
+function Words({ onAsk }: { onAsk: (question: string) => void }) {
+  const added = useQuery(api.brief.words, {});
+  const [find, setFind] = useState("");
+  const [topic, setTopic] = useState<string>("All");
+  const [all, setAll] = useState(false);
+  const words: (Word & { day?: string })[] = [...((added ?? []) as (Word & { day: string })[]), ...WORDS];
+  const q = find.trim().toLowerCase();
+  const hits = words
+    .filter((w) => (topic === "All" || w.topic === topic) && (!q || `${w.term} ${w.meaning}`.toLowerCase().includes(q)))
+    // A search puts the word itself before words that only mention it.
+    .sort((a, b) => (q ? Number(b.term.toLowerCase().includes(q)) - Number(a.term.toLowerCase().includes(q)) : 0));
+  const shown = all || q ? hits : hits.slice(0, 12);
+  return (
+    <section className="rounded-lg border border-line bg-panel">
+      <div className="border-b border-line px-4 py-3">
+        <h2 className="font-semibold">Money words, explained</h2>
+        <p className="mt-0.5 text-sm text-muted">{words.length} so far. Each morning&apos;s brief adds new ones here.</p>
+      </div>
+      <div className="flex flex-wrap gap-3 px-4 py-3">
+        <input type="search" aria-label="Find a word" placeholder="Find a word" value={find} onChange={(e) => setFind(e.target.value)} className="min-w-0 flex-1 basis-48 rounded-md border border-line bg-ink px-3 py-2 outline-none focus:border-brass" />
+        <select aria-label="Topic" value={topic} onChange={(e) => { setTopic(e.target.value); setAll(false); }} className="rounded-md border border-line bg-ink px-3 py-2">
+          {["All", ...TOPICS].map((t) => <option key={t} value={t}>{t === "All" ? "All topics" : t}</option>)}
+        </select>
+      </div>
+      <ul>
+        {shown.map((w) => (
+          <li key={w.term} className="border-t border-line/60">
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-start justify-between gap-3 px-4 py-3 hover:bg-raised [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0">
+                  <span className="font-semibold">{w.term}</span>
+                  {w.day && <span className="ml-2 text-sm text-brass">Added {longDay(w.day)}</span>}
+                  <span className="mt-0.5 block text-sm text-muted group-open:hidden">{w.meaning}</span>
+                </span>
+                <span aria-hidden="true" className="mt-1 shrink-0 text-muted transition-transform group-open:rotate-180">▾</span>
+              </summary>
+              <div className="max-w-prose px-4 pb-4">
+                <WordText w={w} />
+                <button onClick={() => onAsk(wordQuestion(w))} className="mt-3 rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-brass">Ask about this</button>
+              </div>
+            </details>
+          </li>
+        ))}
+      </ul>
+      {!shown.length && <p className="border-t border-line/60 px-4 py-4 text-muted">{q ? "That word isn't here yet. Ask about it in the chat above." : "No words here yet."}</p>}
+      {shown.length < hits.length && (
+        <button onClick={() => setAll(true)} className="w-full border-t border-line/60 px-4 py-3 text-sm font-semibold text-muted hover:text-text">Show all {hits.length}</button>
+      )}
+      <p className="border-t border-line/60 px-4 py-3 text-xs text-faint">Names and amounts in the examples are made up. Words with a date were explained by the AI, so check one with a professional before relying on it.</p>
+    </section>
+  );
+}
+
+/** One brief: news with its sources, and ideas that can be taken to the chat. */
+function BriefBody({ b, onAsk }: { b: BriefData; onAsk: (question: string) => void }) {
+  return (
+    <div className="grid gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <ul className="space-y-4">
+        {b.news.map((n) => (
+          <li key={n.url} className="break-words">
+            <p className="font-semibold">{n.what}</p>
+            {n.why && <p className="mt-0.5 text-muted">{n.why}</p>}
+            <a href={n.url} target="_blank" rel="noreferrer" className="mt-0.5 inline-block text-sm text-muted underline hover:text-text">{n.source}, {fmtDate(n.at)}</a>
+          </li>
+        ))}
+      </ul>
+      <div className="space-y-5">
+        {b.ideas.map((i) => (
+          <div key={i.title} className="break-words">
+            <h3 className="font-semibold text-brass">{i.title}</h3>
+            <p className="mt-1">{i.how}</p>
+            {i.first && <p className="mt-1.5"><span className="font-semibold">First step: </span>{i.first}</p>}
+            {i.risk && <p className="mt-1.5 text-muted"><span className="font-semibold">Watch out: </span>{i.risk}</p>}
+            <button onClick={() => onAsk(`Help me plan this idea step by step, with costs. ${i.title}: ${i.how}`)} className="mt-2 rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-brass">Ask about this</button>
+          </div>
+        ))}
+        {!b.ideas.length && <p className="text-muted">The AI couldn&apos;t write this one, so these are the newest headlines as published, with no ideas.</p>}
+        {b.ideas.length > 0 && <p className="text-xs text-faint">The AI wrote the ideas and shortened the news. Open the source before acting on a story, and check an idea&apos;s costs before spending.</p>}
+      </div>
+      {b.words.length > 0 && (
+        <div className="lg:col-span-2">
+          <h3 className="font-semibold">New money words</h3>
+          <div className="mt-2 grid gap-x-8 gap-y-5 lg:grid-cols-2">
+            {(b.words as Word[]).map((w) => <div key={w.term} className="break-words"><h4 className="mb-1 font-semibold text-brass">{w.term}</h4><WordText w={w} /></div>)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A past day in the list. Its brief is only fetched when it is opened. */
+function PastBrief({ day, ideas, stories, onAsk }: { day: string; ideas: string[]; stories: number; onAsk: (question: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const b = useQuery(api.brief.day, open ? { day } : "skip");
+  return (
+    <li className="border-t border-line/60">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left hover:bg-raised">
+        <span className="min-w-0">
+          <span className="block font-semibold">Morning brief of {longDay(day)}</span>
+          <span className="mt-0.5 block text-sm break-words text-muted">{ideas.length ? `Ideas: ${ideas.join("; ")}` : `${stories} headlines`}</span>
+        </span>
+        <span aria-hidden="true" className={`mt-1 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}>▾</span>
+      </button>
+      {open && (b ? <BriefBody b={b} onAsk={onAsk} /> : <p className="px-4 pb-4 text-muted">Opening…</p>)}
+    </li>
+  );
+}
+
 function Brief({ onAsk }: { onAsk: (question: string) => void }) {
-  const briefs = useQuery(api.brief.recent, {});
+  const today = briefDay(useNow()); // rolls over by itself when the page is left open
+  const b = useQuery(api.brief.day, { day: today });
+  const past = usePaginatedQuery(api.brief.archive, { today }, { initialNumItems: 5 });
   const make = useAction(api.brief.now);
-  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [today] = useState(() => briefDay(Date.now()));
-  if (!briefs) return null;
-  const b = briefs.find((x) => x.day === picked) ?? briefs[0];
-  const current = briefs.find((x) => x.day === today);
   async function run() {
     setBusy(true);
     setError(null);
     try {
       const r = await make({});
       if (!r.ok) setError(r.error);
-      setPicked(null);
     } catch {
       setError("That didn't go through. Try again in a minute.");
     }
@@ -74,47 +195,26 @@ function Brief({ onAsk }: { onAsk: (question: string) => void }) {
     <section className="rounded-lg border border-line bg-panel">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
-          <h2 className="font-semibold">Morning brief</h2>
-          <p className="mt-0.5 text-sm text-muted">{b ? longDay(b.day) : "Finance news and ideas, sent to you every day at 8:00."}</p>
+          <h2 className="font-semibold">Today&apos;s morning brief</h2>
+          <p className="mt-0.5 text-sm text-muted">{longDay(today)}</p>
         </div>
-        <div className="flex items-center gap-2">
-          {briefs.length > 1 && (
-            <select aria-label="Which day" value={b.day} onChange={(e) => setPicked(e.target.value)} className="rounded-md border border-line bg-ink px-2 py-1.5 text-sm">
-              {briefs.map((x) => <option key={x.day} value={x.day}>{x.day === today ? "Today" : longDay(x.day)}</option>)}
-            </select>
-          )}
-          {!current?.complete && (
-            <button onClick={() => void run()} disabled={busy} className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-line-strong disabled:opacity-60">
-              {busy ? "Making it…" : current ? "Try again" : "Make today's now"}
-            </button>
-          )}
-        </div>
+        {b !== undefined && !b?.complete && (
+          <button onClick={() => void run()} disabled={busy} className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-line-strong disabled:opacity-60">
+            {busy ? "Making it…" : b ? "Try again" : "Make today's now"}
+          </button>
+        )}
       </div>
       {error && <p role="alert" className="mx-4 mt-3 rounded-md border border-sell/40 bg-sell-soft px-3 py-2 text-sm">{error}</p>}
-      {b && (
-        <div className="grid gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-          <ul className="space-y-4">
-            {b.news.map((n) => (
-              <li key={n.url} className="break-words">
-                <p className="font-semibold">{n.what}</p>
-                {n.why && <p className="mt-0.5 text-muted">{n.why}</p>}
-                <a href={n.url} target="_blank" rel="noreferrer" className="mt-0.5 inline-block text-sm text-muted underline hover:text-text">{n.source}, {fmtDate(n.at)}</a>
-              </li>
-            ))}
-          </ul>
-          <div className="space-y-5">
-            {b.ideas.map((i) => (
-              <div key={i.title} className="break-words">
-                <h3 className="font-semibold text-brass">{i.title}</h3>
-                <p className="mt-1">{i.how}</p>
-                {i.first && <p className="mt-1.5"><span className="font-semibold">Today: </span>{i.first}</p>}
-                {i.risk && <p className="mt-1.5 text-muted"><span className="font-semibold">Watch out: </span>{i.risk}</p>}
-                <button onClick={() => onAsk(`Help me plan this idea step by step, with costs: ${i.title}`)} className="mt-2 rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-brass">Ask about this</button>
-              </div>
-            ))}
-            {!b.ideas.length && <p className="text-muted">The AI couldn&apos;t write this one, so these are the newest headlines as published, with no ideas.</p>}
-            {b.ideas.length > 0 && <p className="text-xs text-faint">The AI wrote the ideas and shortened the news. Open the source before acting on a story, and check an idea&apos;s costs before spending.</p>}
-          </div>
+      {b ? <BriefBody key={today} b={b} onAsk={onAsk} /> : b === null && <p className="px-4 py-4 text-muted">Not made yet. A new brief comes every day at 8:00.</p>}
+      {past.results.length > 0 && (
+        <div className="border-t border-line">
+          <h3 className="px-4 pt-4 pb-3 font-semibold">Earlier briefs</h3>
+          <ul>{past.results.map((x) => <PastBrief key={x.day} {...x} onAsk={onAsk} />)}</ul>
+          {past.status !== "Exhausted" && (
+            <button onClick={() => past.loadMore(30)} disabled={past.status !== "CanLoadMore"} className="w-full border-t border-line/60 px-4 py-3 text-sm font-semibold text-muted hover:text-text disabled:opacity-60">
+              {past.status === "CanLoadMore" ? "Show older briefs" : "Loading…"}
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -453,6 +553,8 @@ export function AdviserPanel() {
           ))}
         </ul>
       </section>
+
+      <Words onAsk={askAbout} />
 
       <details className="rounded-lg border border-line bg-panel">
         <summary className="cursor-pointer px-4 py-3 font-semibold">The {RULES.length} tax rules it uses, checked {fmtDate(CHECKED)}</summary>
