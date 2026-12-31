@@ -203,7 +203,7 @@ export function AlertSettings({ onClose, onInstall }: { onClose: () => void; onI
             </fieldset>
 
             <div className="mt-5 divide-y divide-line/60">
-              <Toggle label="New signals" hint="Buy, sell and exit calls as they come, and DCA changes every Monday." checked={current.newSignals} onChange={(v) => set({ newSignals: v })} />
+              <Toggle label="New signals" hint="Buy, sell and exit calls as they come, and an update on each market every morning at 8:00." checked={current.newSignals} onChange={(v) => set({ newSignals: v })} />
               <Toggle label="Results" hint="When a signal closes in profit or at a loss." checked={current.outcomes} onChange={(v) => set({ outcomes: v })} />
               <Toggle label="Validation" hint="When a market passes or fails its validation test." checked={current.validation} onChange={(v) => set({ validation: v })} />
             </div>

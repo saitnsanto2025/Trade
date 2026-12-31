@@ -131,6 +131,7 @@ export const inbox = query({
         body: n.body,
         signalId: n.signalId ?? null,
         plan: n.plan ?? false,
+        brief: n.brief ?? false,
         read: n.read,
         createdAt: n.createdAt,
       })),
@@ -168,6 +169,7 @@ type Event = {
   signalId?: Id<"signals">;
   confidence?: number;
   plan?: boolean; // opens My plan when tapped
+  brief?: boolean; // opens the Money adviser
 };
 
 /** Delivers events to every approved user who follows that market and kind. */
@@ -216,11 +218,11 @@ export async function deliverTo(ctx: MutationCtx, userId: Id<"users">, e: Event)
   const prof = await ctx.db.query("profiles").withIndex("by_userId", (q) => q.eq("userId", userId)).unique();
   if (prof?.status !== "approved") return 0;
   await ctx.db.insert("notifications", {
-    userId, kind: e.kind, market: e.market, tone: e.tone, title: e.title, body: e.body, signalId: e.signalId, plan: e.plan, read: false, createdAt: Date.now(),
+    userId, kind: e.kind, market: e.market, tone: e.tone, title: e.title, body: e.body, signalId: e.signalId, plan: e.plan, brief: e.brief, read: false, createdAt: Date.now(),
   });
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     await ctx.scheduler.runAfter(0, internal.push.send, {
-      messages: [{ userId, title: e.title, body: e.body, url: e.plan ? "/?open=plan" : `/?market=${e.market}`, tag: e.title }],
+      messages: [{ userId, title: e.title, body: e.body, url: e.brief ? "/?open=adviser" : e.plan ? "/?open=plan" : `/?market=${e.market}`, tag: e.title }],
     });
   }
   return 1;

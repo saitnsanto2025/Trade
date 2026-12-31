@@ -98,9 +98,9 @@ test("a stock signal and the Monday plan are both pushed, and the plan opens My 
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
   const pushed = send.mock.calls.map((c) => JSON.parse(c[1]));
-  expect(pushed.map((p) => p.title)).toEqual(["Buy TOTL, NSE Kenya", "Your DCA plan this week"]);
+  expect(pushed.map((p) => p.title)).toEqual(["Buy TOTL, NSE Kenya", "NSE Kenya today", "US stocks today", "Crypto today", expect.stringMatching(/DCA plan this week/)]);
   expect(pushed[0].url).toContain("market=nse&signal=");
-  expect(pushed[1]).toMatchObject({ url: "/?open=plan", body: expect.stringContaining("BTC: buy USDT 20.00") });
+  expect(pushed[4]).toMatchObject({ url: "/?open=plan", body: expect.stringContaining("BTC: buy USDT 20.00") });
   const items = (await me.as.query(api.notifications.inbox, {}))!.items;
-  expect(items.find((i) => i.title.startsWith("Your DCA"))!.plan).toBe(true);
+  expect(items.find((i) => i.title.includes("DCA plan"))!.plan).toBe(true);
 });

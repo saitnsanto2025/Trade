@@ -335,7 +335,7 @@ export function MyPlanView({ plans, choices, act }: { plans: PlanRow[] | null; c
         {adding && choices && <AddPlan choices={choices} taken={new Set(plans.map((p) => p.key))} act={act} onDone={() => setAdding(false)} />}
         {!plans.length && !adding && (
           <div className="py-6 text-center">
-            <p className="mx-auto max-w-md text-sm text-muted">Say how much you save each week, and get the exact amount to buy or sell. A reminder comes every Monday morning.</p>
+            <p className="mx-auto max-w-md text-sm text-muted">Say how much you save each week, and get the exact amount to buy or sell. A reminder comes at 8:00 each morning until you record it.</p>
             <button className={`mt-4 ${primary}`} onClick={() => setAdding(true)}>Add a plan</button>
           </div>
         )}

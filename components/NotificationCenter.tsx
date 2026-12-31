@@ -9,7 +9,7 @@ import { MARKET_LABEL, relTime } from "@/lib/format";
 import { useNow } from "./TicketPanel";
 
 type Item = NonNullable<FunctionReturnType<typeof api.notifications.inbox>>["items"][number];
-export type OpenTarget = { market: string; signalId: string | null; plan?: boolean };
+export type OpenTarget = { market: string; signalId: string | null; plan?: boolean; brief?: boolean };
 
 const TONE_DOT = { buy: "bg-buy", sell: "bg-sell", neutral: "bg-brass" } as const;
 
@@ -33,7 +33,7 @@ function Row({ n, now, onOpen }: { n: Item; now: number; onOpen: (n: Item) => vo
         <span className={`block text-sm ${n.read ? "text-muted" : "font-semibold"}`}>{n.title}</span>
         <span className="num mt-0.5 block text-xs whitespace-pre-line text-muted">{n.body}</span>
         <span className="mt-1 block text-xs text-faint">
-          {MARKET_LABEL[n.market]}, {relTime(n.createdAt, now)}
+          {n.brief ? "Money adviser" : MARKET_LABEL[n.market]}, {relTime(n.createdAt, now)}
         </span>
       </span>
     </button>
@@ -89,7 +89,7 @@ export function NotificationCenter({ onOpen, onSettings }: { onOpen: (t: OpenTar
     if (!n.read) void markRead({ id: n.id as Id<"notifications"> });
     setToasts((t) => t.filter((x) => x.id !== n.id));
     setOpen(false);
-    onOpen({ market: n.market, signalId: n.signalId, plan: n.plan });
+    onOpen({ market: n.market, signalId: n.signalId, plan: n.plan, brief: n.brief });
   };
 
   const unread = inbox?.unread ?? 0;

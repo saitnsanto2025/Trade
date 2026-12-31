@@ -209,7 +209,7 @@ describe("plans", () => {
     expect(asked.split).toBeCloseTo(10, 6);
     expect(asked.order).toBeNull();
     await t.mutation(internal.plans.remind, {});
-    expect((await as.query(api.notifications.inbox, {}))!.items.at(-1)!.body).toContain("may have split");
+    expect((await as.query(api.notifications.inbox, {}))!.items.find((n) => n.plan)!.body).toContain("may have split");
 
     await as.mutation(api.plans.record, { id, kind: "split", money: 0, units: 10 });
     const after = await get();
@@ -245,7 +245,7 @@ describe("plans", () => {
       await as.mutation(api.plans.save, { key: `us:${symbol}`, weekly: 10, startUnits: 1 });
     }
     await t.mutation(internal.plans.remind, {});
-    expect((await as.query(api.notifications.inbox, {}))!.items[0].body.split("\n")[0]).toContain("S9: sell everything");
+    expect((await as.query(api.notifications.inbox, {}))!.items.find((i) => i.plan)!.body.split("\n")[0]).toContain("S9: sell everything");
   });
 
   test("missing data is said on the plan and in the Monday message", async () => {
@@ -255,19 +255,54 @@ describe("plans", () => {
     await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 100 });
     expect((await as.query(api.plans.mine, { now: Date.now() }))![0].warning).toContain("Couldn't refresh");
     await t.mutation(internal.plans.remind, {});
-    expect((await as.query(api.notifications.inbox, {}))!.items[0].body).toBe("BTC: buy USDT 100.00 (some data is missing, check the app)");
+    expect((await as.query(api.notifications.inbox, {}))!.items.find((i) => i.plan)!.body).toBe("BTC: buy USDT 100.00 (some data is missing, check the app)");
   });
 
-  test("Monday tells stock followers what changed, and only then", async () => {
+  test("every morning each followed market gets one message, saying what changed", async () => {
     const t = convexTest(schema, modules);
     const { as } = await user(t, "ephraimlichuma.w@gmail.com");
     await as.mutation(api.notifications.savePrefs, { markets: ["nse"], newSignals: true, outcomes: true, validation: true, minConfidence: 0 });
-    await t.run(async (ctx) => { await ctx.db.insert("cycle", row({ key: "nse:SCOM", market: "nse", symbol: "SCOM", phase: "DCA" })); });
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row({ key: "nse:SCOM", market: "nse", symbol: "SCOM", phase: "DCA", asOf: MON - DAY })); });
+    const bodies: string[] = [];
+    for (const [day, phase] of [[0, "DCA"], [1, "DCA"], [2, "CUT"], [3, "CUT"]] as const) { // Monday to Thursday
+      vi.setSystemTime(MON + day * DAY + 5 * 3_600_000);
+      await setRow(t, { phase });
+      expect(await t.mutation(internal.plans.remind, {})).toBe(1);
+      const [n] = (await as.query(api.notifications.inbox, {}))!.items;
+      expect(n).toMatchObject({ title: "NSE Kenya today", market: "nse" });
+      bodies.push(n.body);
+    }
+    expect(bodies).toEqual([
+      "No changes since the last update.\n1 to buy, 0 to sell, 0 to stay out of. Prices to 20 Dec.",
+      "No changes since the last update.\n1 to buy, 0 to sell, 0 to stay out of. Prices to 21 Dec.",
+      "Now sell: SCOM\n0 to buy, 1 to sell, 0 to stay out of. Prices to 22 Dec.",
+      "No changes since the last update.\n0 to buy, 1 to sell, 0 to stay out of. Prices to 23 Dec.",
+    ]);
+    await as.mutation(api.notifications.savePrefs, { markets: ["nse"], newSignals: false, outcomes: true, validation: true, minConfidence: 0 });
     expect(await t.mutation(internal.plans.remind, {})).toBe(0);
-    await setRow(t, { phase: "CUT" });
-    expect(await t.mutation(internal.plans.remind, {})).toBe(1);
-    expect((await as.query(api.notifications.inbox, {}))!.items[0]).toMatchObject({ title: "DCA changes this week, NSE Kenya", body: "Now sell: SCOM" });
-    expect(await t.mutation(internal.plans.remind, {})).toBe(0);
+  });
+
+  test("a plan's order is repeated daily until recorded, not given again", async () => {
+    const t = convexTest(schema, modules);
+    const { as } = await user(t, "ephraimlichuma.w@gmail.com");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("cycle", row());
+      await ctx.db.insert("cycle", row({ key: "nse:SCOM", market: "nse", symbol: "SCOM", name: "Safaricom", currency: "KES", price: 20, phase: "AVOID" }));
+    });
+    const btc = await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 50, startCash: 100 });
+    await as.mutation(api.plans.save, { key: "nse:SCOM", weekly: 1000 });
+    const plan = async (day: number) => {
+      vi.setSystemTime(MON + day * DAY + 5 * 3_600_000);
+      await setRow(t, { asOf: Date.now() - DAY });
+      const before = Date.now();
+      await t.mutation(internal.plans.remind, {});
+      return (await as.query(api.notifications.inbox, {}))!.items.filter((i) => i.plan && i.createdAt >= before).map((i) => [i.title, i.body]);
+    };
+    expect(await plan(0)).toEqual([["Your DCA plan this week", "BTC: buy USDT 60.00\nSCOM: buy nothing, keep the cash"]]);
+    expect(await plan(1)).toEqual([["Still to do in your DCA plan this week", "BTC: buy USDT 60.00"]]);
+    expect(await plan(2)).toEqual([["Still to do in your DCA plan this week", "BTC: buy USDT 60.00"]]);
+    await as.mutation(api.plans.record, { id: btc, kind: "buy", money: 60, units: 0.0012 });
+    expect(await plan(3)).toEqual([]);
   });
 
   test("changing the weekly amount leaves past weeks alone", async () => {
@@ -318,23 +353,14 @@ describe("plans", () => {
     expect(await t.query(api.plans.mine, { now: Date.now() })).toBeNull();
   });
 
-  test("Monday reminder lists only what is still to do", async () => {
+  test("the crypto message names each coin's phase", async () => {
     const t = convexTest(schema, modules);
     const { as } = await user(t, "ephraimlichuma.w@gmail.com");
-    const other = await user(t, "b@example.com");
-    await t.run(async (ctx) => {
-      await ctx.db.insert("cycle", row());
-      await ctx.db.insert("cycle", row({ key: "nse:SCOM", market: "nse", symbol: "SCOM", name: "Safaricom", currency: "KES", price: 20, phase: "AVOID" }));
-    });
-    const btc = await as.mutation(api.plans.save, { key: "crypto:BTCUSDT", weekly: 50, startCash: 100 });
-    await as.mutation(api.plans.save, { key: "nse:SCOM", weekly: 1000 });
-    expect(await t.mutation(internal.plans.remind, {})).toBe(2);
-    expect((await as.query(api.notifications.inbox, {}))!.items[0].body).toBe("BTC: buy USDT 60.00\nSCOM: buy nothing, keep the cash");
-    // Someone without a plan gets the coins' phases instead.
-    expect((await other.as.query(api.notifications.inbox, {}))!.items[0].body).toBe("Bitcoin: Strategic DCA buys\nEthereum: no signal\nSolana: no signal\nAave: no signal");
-    await as.mutation(api.plans.record, { id: btc, kind: "buy", money: 60, units: 0.0012 });
-    await t.mutation(internal.plans.remind, {});
-    expect((await as.query(api.notifications.inbox, {}))!.items.map((i) => i.body)).toContain("SCOM: buy nothing, keep the cash");
+    await t.run(async (ctx) => { await ctx.db.insert("cycle", row()); });
+    expect(await t.mutation(internal.plans.remind, {})).toBe(3);
+    const items = (await as.query(api.notifications.inbox, {}))!.items;
+    expect(items.find((i) => i.market === "crypto")!.body).toBe("No changes since the last update.\nBitcoin: Strategic DCA buys\nEthereum: no signal\nSolana: no signal\nAave: no signal");
+    expect(items.find((i) => i.market === "us")!.body).toBe("No signals this morning: prices are out of date.");
   });
 
   test("admins, and only admins, hear once when prices stop", async () => {
