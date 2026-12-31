@@ -291,9 +291,21 @@ export default defineSchema({
     day: v.string(), // in Nairobi, YYYY-MM-DD
     news: v.array(v.object({ what: v.string(), why: v.string(), source: v.string(), url: v.string(), at: v.number() })),
     ideas: v.array(v.object({ title: v.string(), how: v.string(), first: v.string(), risk: v.string() })),
+    words: v.optional(v.array(v.object({ term: v.string(), topic: v.string(), meaning: v.string(), how: v.string(), example: v.string() }))),
     complete: v.boolean(), // false when the AI couldn't write it and these are only headlines
     sentAt: v.optional(v.number()),
   }).index("by_day", ["day"]),
+
+  // Money words the morning brief has added to the ones in lib/words.ts.
+  words: defineTable({
+    key: v.string(), // the term simplified, so one word is never added twice
+    day: v.string(),
+    term: v.string(),
+    topic: v.string(),
+    meaning: v.string(),
+    how: v.string(),
+    example: v.string(),
+  }).index("by_key", ["key"]).index("by_day", ["day"]),
 
   adviserProfiles: defineTable({
     userId: v.id("users"),

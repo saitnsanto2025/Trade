@@ -101,4 +101,4 @@ Settings on this platform's Convex deployment:
 
 Tax rules, their sources and the date they were checked are in `lib/tax/kenya.ts`. Check them again after each Finance Act.
 
-**Morning brief** (`convex/brief.ts`, `lib/brief.ts`): at 08:00 Nairobi time the super admin gets the day's finance news and two ideas. Stories come from public RSS feeds and always link to the source. The AI shortens them; a figure that isn't in the story is dropped. If the AI is unavailable, plain headlines are sent. Every brief is kept, and past days are listed by date in the Money adviser.
+**Morning brief** (`convex/brief.ts`, `lib/brief.ts`): at 08:00 Nairobi time the super admin gets the day's finance news and two ideas. Stories come from public RSS feeds and always link to the source. The AI shortens them; a figure that isn't in the story is dropped. If the AI is unavailable, plain headlines are sent. It also explains two new money words a day, stored with the starting set in `lib/words.ts` under "Money words, explained". Every brief is kept, and past days are listed by date in the Money adviser.
