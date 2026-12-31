@@ -11,7 +11,7 @@ import { FEEDS, briefDay, briefPrompt, checkBrief, figuresFrom, parseFeed, pickS
 const modules = import.meta.glob("../convex/**/*.ts");
 const NOW = Date.UTC(2027, 0, 1, 4, 40); // 07:40 in Nairobi
 const story = (over: Partial<Story> = {}): Story => ({ source: "BBC Business", title: "Oil falls 4% to $61", text: "Brent fell.", url: "https://x.test/1", at: NOW - 3_600_000, ...over });
-const rss = (n: number, tag: string) => `<?xml version="1.0"?><rss><channel><title>Feed</title><link>https://feed.test</link>${Array.from({ length: n }, (_, i) => `<item><title><![CDATA[${tag} story ${i} &amp; more]]></title><link>https://${tag}.test/${i}</link><description>&lt;p&gt;It rose 5%.&lt;/p&gt;</description><pubDate>${new Date(NOW - (i + 1) * 3_600_000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+const rss = (n: number, tag: string, base = NOW) => `<?xml version="1.0"?><rss><channel><title>Feed</title><link>https://feed.test</link>${Array.from({ length: n }, (_, i) => `<item><title><![CDATA[${tag} story ${i} &amp; more]]></title><link>https://${tag}.test/${i}</link><description>&lt;p&gt;It rose 5%.&lt;/p&gt;</description><pubDate>${new Date(base - (i + 1) * 3_600_000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
 
 describe("news", () => {
   test("reads a feed: CDATA, escaped HTML and entities; drops items with no safe link or date", () => {
@@ -58,7 +58,7 @@ describe("the morning", () => {
     vi.stubEnv("GROQ_API_KEY", "k");
     asked = 0;
     ai = good;
-    feeds = (url) => new Response(rss(3, `f${FEEDS.findIndex((f) => f.url === url)}`));
+    feeds = (url) => new Response(rss(3, `f${FEEDS.findIndex((f) => f.url === url)}`, Date.now()));
     vi.stubGlobal("fetch", async (url: string) => { if (url.includes("groq")) { asked++; return ai(); } return feeds(url); });
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -100,9 +100,27 @@ describe("the morning", () => {
     expect(await t.mutation(internal.brief.send, {})).toBe(0);
     expect(await inbox(boss)).toMatchObject([{ title: "Your morning brief", brief: true, body: "• News a.\n• News b.\n• News c.\nIdea: Sell a retainer" }]);
     expect(await inbox(admin)).toHaveLength(0);
-    expect(await boss.query(api.brief.recent, {})).toMatchObject([{ day: "2027-01-01", complete: true, news: [{ source: expect.any(String) }, {}, {}, {}], ideas: [{}, {}] }]);
-    await expect(admin.query(api.brief.recent, {})).rejects.toThrow();
+    expect(await boss.query(api.brief.day, { day: "2027-01-01" })).toMatchObject({ day: "2027-01-01", complete: true, news: [{ source: expect.any(String) }, {}, {}, {}], ideas: [{}, {}] });
+    await expect(admin.query(api.brief.day, { day: "2027-01-01" })).rejects.toThrow();
+    await expect(admin.query(api.brief.archive, { today: "2027-01-02", paginationOpts: { numItems: 5, cursor: null } })).rejects.toThrow();
     await expect(admin.action(api.brief.now, {})).rejects.toThrow();
+  });
+
+  test("every past day stays, unchanged, and joins the list when its day is over", async () => {
+    const { t, boss } = await setup();
+    const list = async (today: string, numItems = 100) => (await boss.query(api.brief.archive, { today, paginationOpts: { numItems, cursor: null } })).page;
+    await t.action(internal.brief.prepare, {});
+    const first = await boss.query(api.brief.day, { day: "2027-01-01" });
+    expect(await list("2027-01-01")).toEqual([]); // still today's
+    for (let i = 1; i <= 60; i++) {
+      vi.setSystemTime(NOW + i * 86_400_000);
+      await t.action(internal.brief.prepare, {});
+    }
+    const days = (await list("2027-03-02")).map((x) => x.day);
+    expect(days).toHaveLength(60);
+    expect([days[0], days.at(-1)]).toEqual(["2027-03-01", "2027-01-01"]);
+    expect((await list("2027-03-02", 1))[0]).toEqual({ day: "2027-03-01", stories: 4, ideas: ["Sell a retainer", "Host a dinner"] });
+    expect(await boss.query(api.brief.day, { day: "2027-01-01" })).toEqual(first);
   });
 
   test("without the AI the headlines still go out, and it can be tried again", async () => {
@@ -114,7 +132,7 @@ describe("the morning", () => {
     expect((await inbox(boss))[0].body).toBe("• f1 story 0 & more\n• f2 story 0 & more\n• f3 story 0 & more");
     ai = good;
     expect(await boss.action(api.brief.now, {})).toEqual({ ok: true });
-    expect((await boss.query(api.brief.recent, {}))[0]).toMatchObject({ complete: true });
+    expect(await boss.query(api.brief.day, { day: "2027-01-01" })).toMatchObject({ complete: true });
     expect(await t.mutation(internal.brief.send, {})).toBe(0); // not sent twice
   });
 

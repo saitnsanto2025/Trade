@@ -1,3 +1,4 @@
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { FEEDS, briefDay, briefPrompt, briefText, checkBrief, parseFeed, pickStories, plainNews, type Idea, type News } from "../lib/brief";
 import { internal } from "./_generated/api";
@@ -7,21 +8,31 @@ import { deliverTo } from "./notifications";
 
 /**
  * The super admin's morning brief: prepared from 07:40 Nairobi time, sent at
- * 08:00 (see crons.ts), and kept in the Money adviser. Uses GROQ_API_KEY, and
+ * 08:00 (see crons.ts), and kept for good in the Money adviser. Uses GROQ_API_KEY, and
  * ADVISER_MODEL if set. Without the AI the headlines still go out.
  */
 const MODEL = "openai/gpt-oss-120b";
-const KEEP = 30;
 
 const newsArg = v.object({ what: v.string(), why: v.string(), source: v.string(), url: v.string(), at: v.number() });
 const ideaArg = v.object({ title: v.string(), how: v.string(), first: v.string(), risk: v.string() });
 
-export const recent = query({
-  args: {},
-  handler: async (ctx) => {
+/** One day's brief in full, exactly as it was made. */
+export const day = query({
+  args: { day: v.string() },
+  handler: async (ctx, { day }) => {
     await requireSuperadmin(ctx);
-    const rows = await ctx.db.query("briefs").withIndex("by_day").order("desc").take(7);
-    return rows.map((r) => ({ day: r.day, news: r.news, ideas: r.ideas, complete: r.complete }));
+    const b = await ctx.db.query("briefs").withIndex("by_day", (q) => q.eq("day", day)).unique();
+    return b && { day: b.day, news: b.news, ideas: b.ideas, complete: b.complete };
+  },
+});
+
+/** Every brief before `today`, newest first: only what the list shows. */
+export const archive = query({
+  args: { today: v.string(), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { today, paginationOpts }) => {
+    await requireSuperadmin(ctx);
+    const r = await ctx.db.query("briefs").withIndex("by_day", (q) => q.lt("day", today)).order("desc").paginate(paginationOpts);
+    return { ...r, page: r.page.map((b) => ({ day: b.day, ideas: b.ideas.map((i) => i.title), stories: b.news.length })) };
   },
 });
 
@@ -41,7 +52,6 @@ export const save = internalMutation({
     if (old?.complete) return; // a slower second run never replaces a good one
     if (old) await ctx.db.patch(old._id, b);
     else await ctx.db.insert("briefs", b);
-    for (const x of (await ctx.db.query("briefs").withIndex("by_day").order("desc").take(KEEP + 20)).slice(KEEP)) await ctx.db.delete(x._id);
   },
 });
 
