@@ -10,6 +10,7 @@
 
 import type * as adviser from "../adviser.js";
 import type * as auth from "../auth.js";
+import type * as brief from "../brief.js";
 import type * as candles from "../candles.js";
 import type * as crons from "../crons.js";
 import type * as cycle from "../cycle.js";
@@ -34,6 +35,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   adviser: typeof adviser;
   auth: typeof auth;
+  brief: typeof brief;
   candles: typeof candles;
   crons: typeof crons;
   cycle: typeof cycle;

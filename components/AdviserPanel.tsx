@@ -3,6 +3,7 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { briefDay } from "@/lib/brief";
 import { fmtDate, fmtNum, relTime } from "@/lib/format";
 import { AMNESTY, CHECKED, ITEMS, RULES, comparePurchase, readBooks, type Item, type Snapshot } from "@/lib/tax/kenya";
 
@@ -44,10 +45,85 @@ function Answer({ text }: { text: string }) {
   );
 }
 
-function Chat({ messages, ready }: { messages: { id: string; role: string; text: string; at: number }[]; ready: boolean }) {
+const longDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+/** The morning brief: news with its sources, and two ideas that can be taken to the chat. */
+function Brief({ onAsk }: { onAsk: (question: string) => void }) {
+  const briefs = useQuery(api.brief.recent, {});
+  const make = useAction(api.brief.now);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [today] = useState(() => briefDay(Date.now()));
+  if (!briefs) return null;
+  const b = briefs.find((x) => x.day === picked) ?? briefs[0];
+  const current = briefs.find((x) => x.day === today);
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await make({});
+      if (!r.ok) setError(r.error);
+      setPicked(null);
+    } catch {
+      setError("That didn't go through. Try again in a minute.");
+    }
+    setBusy(false);
+  }
+  return (
+    <section className="rounded-lg border border-line bg-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <div>
+          <h2 className="font-semibold">Morning brief</h2>
+          <p className="mt-0.5 text-sm text-muted">{b ? longDay(b.day) : "Finance news and ideas, sent to you every day at 8:00."}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {briefs.length > 1 && (
+            <select aria-label="Which day" value={b.day} onChange={(e) => setPicked(e.target.value)} className="rounded-md border border-line bg-ink px-2 py-1.5 text-sm">
+              {briefs.map((x) => <option key={x.day} value={x.day}>{x.day === today ? "Today" : longDay(x.day)}</option>)}
+            </select>
+          )}
+          {!current?.complete && (
+            <button onClick={() => void run()} disabled={busy} className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-line-strong disabled:opacity-60">
+              {busy ? "Making it…" : current ? "Try again" : "Make today's now"}
+            </button>
+          )}
+        </div>
+      </div>
+      {error && <p role="alert" className="mx-4 mt-3 rounded-md border border-sell/40 bg-sell-soft px-3 py-2 text-sm">{error}</p>}
+      {b && (
+        <div className="grid gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <ul className="space-y-4">
+            {b.news.map((n) => (
+              <li key={n.url} className="break-words">
+                <p className="font-semibold">{n.what}</p>
+                {n.why && <p className="mt-0.5 text-muted">{n.why}</p>}
+                <a href={n.url} target="_blank" rel="noreferrer" className="mt-0.5 inline-block text-sm text-muted underline hover:text-text">{n.source}, {fmtDate(n.at)}</a>
+              </li>
+            ))}
+          </ul>
+          <div className="space-y-5">
+            {b.ideas.map((i) => (
+              <div key={i.title} className="break-words">
+                <h3 className="font-semibold text-brass">{i.title}</h3>
+                <p className="mt-1">{i.how}</p>
+                {i.first && <p className="mt-1.5"><span className="font-semibold">Today: </span>{i.first}</p>}
+                {i.risk && <p className="mt-1.5 text-muted"><span className="font-semibold">Watch out: </span>{i.risk}</p>}
+                <button onClick={() => onAsk(`Help me plan this idea step by step, with costs: ${i.title}`)} className="mt-2 rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-brass">Ask about this</button>
+              </div>
+            ))}
+            {!b.ideas.length && <p className="text-muted">The AI couldn&apos;t write this one, so these are the newest headlines as published, with no ideas.</p>}
+            {b.ideas.length > 0 && <p className="text-xs text-faint">The AI wrote the ideas and shortened the news. Open the source before acting on a story, and check an idea&apos;s costs before spending.</p>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Chat({ messages, ready, draft, setDraft }: { messages: { id: string; role: string; text: string; at: number }[]; ready: boolean; draft: string; setDraft: (s: string) => void }) {
   const ask = useAction(api.adviser.ask);
   const clear = useMutation(api.adviser.clear);
-  const [draft, setDraft] = useState("");
   const [waiting, setWaiting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -113,6 +189,7 @@ function Chat({ messages, ready }: { messages: { id: string; role: string; text:
       {error && <p role="alert" className="mx-4 mb-3 rounded-md border border-sell/40 bg-sell-soft px-3 py-2 text-sm">{error}</p>}
       <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); void send(draft); }}>
         <textarea
+          id="adviser-question"
           aria-label="Your question"
           rows={2}
           maxLength={2000}
@@ -329,22 +406,30 @@ const STRUCTURE = [
 export function AdviserPanel() {
   const data = useQuery(api.adviser.state, {});
   const [now] = useState(() => Date.now());
+  const [draft, setDraft] = useState("");
+  const askAbout = (question: string) => {
+    setDraft(question);
+    const box = document.getElementById("adviser-question");
+    box?.scrollIntoView({ block: "center", behavior: "smooth" });
+    box?.focus({ preventScroll: true });
+  };
   return (
     <main className="mx-auto max-w-[1300px] space-y-5 px-4 py-6 lg:px-6 lg:py-8">
       <div>
         <h1 className="text-2xl font-semibold">Money adviser</h1>
-        <p className="mt-1 max-w-prose text-muted">Legal ways to pay less tax in Kenya, and the best way to buy and own things. Only you can open this page.</p>
+        <p className="mt-1 max-w-prose text-muted">Your morning brief, legal ways to pay less tax in Kenya, and the best way to buy and own things. Only you can open this page.</p>
       </div>
       {now < AMNESTY.until && (
         <p className="rounded-lg border border-brass/60 bg-brass-soft px-4 py-3">
           {AMNESTY.text} <a href={AMNESTY.url} target="_blank" rel="noreferrer" className="font-semibold text-brass underline">Read KRA&apos;s rules</a>
         </p>
       )}
+      <Brief onAsk={askAbout} />
       {data && <Ownership sharePct={data.sharePct} />}
       {data ? (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-5">
-            <Chat messages={data.messages} ready={data.chatReady} />
+            <Chat messages={data.messages} ready={data.chatReady} draft={draft} setDraft={setDraft} />
             <Books books={data.books} linkReady={data.linkReady} sharePct={data.sharePct} />
           </div>
           <PurchaseCheck charges={!data.books || readBooks(data.books).vat > 0} share={(data.sharePct ?? 100) / 100} />

@@ -33,7 +33,7 @@ Data-collector ───┘     signals, candles, outcomes, readiness
 
 - **mt5**: `internal/platform` posts every new signal (at most one live signal per symbol). It also posts each closed 5-minute candle, follows each signal to its stop, target or 4-hour limit, and reports validation progress. Validation means 200 resolved signals that make money after costs, overall and in both halves.
 - **DCA cycle** (`convex/cycle.ts`): runs here every hour, so crypto needs no bot. It fetches prices (Binance, or Coinbase) and on-chain data (Coin Metrics, or blockchain.com), and gives every stock on the desk (all NSE listings, 25 large US companies and SPY) a signal from the candles the nightly job sends. A stock with missing or old prices shows the reason instead of a signal. Rules and test results: [docs/DCA_BACKTEST.md](docs/DCA_BACKTEST.md). Which course lessons were built, and which failed testing: [docs/LESSONS.md](docs/LESSONS.md). To run it at once: Convex dashboard → Functions → `cycle:refreshCrypto` or `cycle:refreshStocks` → Run.
-- **My plan** (`convex/plans.ts`): each person's weekly saving, cash and holdings, turned into this week's exact amount. It keeps records only and never places a trade. DCA news goes out once a week, on Mondays at 08:12 Nairobi time, because the tested plan acts once a week. It covers each person's plans, and the US and NSE stocks whose DCA action changed that week.
+- **My plan** (`convex/plans.ts`): each person's weekly saving, cash and holdings, turned into this week's exact amount. It keeps records only and never places a trade. Every morning at 08:00 Nairobi time each person gets a short update on every market they follow (what changed, and how many to buy, sell or stay out of) and what is still to do in their plan. The tested plan still acts once a week, so each order is given once a week and repeated only until it is recorded.
 - **Data health**: admins get an alert when a market's prices stop updating.
 - **Data-collector**: `app/publish_to_platform.py` runs at the end of every nightly job. It sends the US and NSE trade plan (BUY / HOLD / EXIT / WAIT), daily candles, closed-trade results, and validation progress. Crypto from this job is ignored.
 
@@ -100,3 +100,5 @@ Settings on this platform's Convex deployment:
 - `FINANCE_SHARE_SECRET`: a long random value, 32 characters or more, set to the same value on the company platform.
 
 Tax rules, their sources and the date they were checked are in `lib/tax/kenya.ts`. Check them again after each Finance Act.
+
+**Morning brief** (`convex/brief.ts`, `lib/brief.ts`): at 08:00 Nairobi time the super admin gets the day's finance news and two ideas. Stories come from public RSS feeds and always link to the source. The AI shortens them; a figure that isn't in the story is dropped. If the AI is unavailable, plain headlines are sent.

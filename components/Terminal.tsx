@@ -37,6 +37,10 @@ function initialTarget(): OpenTarget | null {
     window.history.replaceState(null, "", window.location.pathname);
     return { market: "all", signalId: null, plan: true };
   }
+  if (q.get("open") === "adviser") {
+    window.history.replaceState(null, "", window.location.pathname);
+    return { market: "all", signalId: null, brief: true };
+  }
   const market = q.get("market");
   if (!market || !(MARKETS as readonly string[]).includes(market)) return null;
   window.history.replaceState(null, "", window.location.pathname);
@@ -138,7 +142,7 @@ export function Terminal({ me }: { me: Me }) {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [view, setView] = useState<"desk" | "access" | "adviser">("desk");
+  const [view, setView] = useState<"desk" | "access" | "adviser">(target?.brief ? "adviser" : "desk");
   const install = useInstall();
   useKeepPush();
 
@@ -199,6 +203,7 @@ export function Terminal({ me }: { me: Me }) {
     places.current = {};
   };
   const openTarget = (t: OpenTarget) => {
+    if (t.brief) return setView("adviser");
     if (t.plan) return goTo("plan", true);
     setMarket(visibleMarket(t.market));
     setAllHorizons(true);

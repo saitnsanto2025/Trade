@@ -189,16 +189,17 @@ const money = (x: number, c: string) => `${c} ${x.toLocaleString("en-US", { mini
 const list = (lines: string[]) => [...lines.slice(0, 8), ...(lines.length > 8 ? [`and ${lines.length - 8} more`] : [])].join("\n");
 
 /**
- * Monday morning: notes each plan's price for the week, then sends one message
- * per person. People with plans get their amounts; everyone else who follows
- * crypto gets the four coins' phases. DCA news comes only here, because the
- * tested plan acts once a week.
+ * Every morning at 08:00 in Nairobi: one short message for each market a person
+ * follows, and what is still to do in their plan. The tested plan acts once a
+ * week, so a plan's order is listed until it is recorded and never adds up daily;
+ * "nothing to do" is only said on Mondays.
  */
 export const remind = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
     const week = weekOf(now);
+    const monday = new Date(now + 3 * 3_600_000).getUTCDay() === 1; // in Nairobi
     const byUser = new Map<Id<"users">, { rank: number; text: string }[]>();
     for (let plan of await ctx.db.query("dcaPlans").collect()) {
       const c = await cycleRow(ctx, plan.key);
@@ -224,42 +225,44 @@ export const remind = internalMutation({
               : o.buy > 0 ? `${name}: buy ${money(o.buy, plan.currency)}` : `${name}: buy nothing, keep the cash`) + (l.warning && !plan.split ? " (some data is missing, check the app)" : ""),
       });
     }
-    const coins: string[] = [];
-    for (const c of COINS) {
-      const r = await cycleRow(ctx, `crypto:${c.symbol}`);
-      const l = live(r, now);
-      coins.push(`${c.name}: ${l.phase ? PHASES[l.phase].name : "no signal"}`);
-    }
-    // Stocks whose action changed since last Monday, for people who follow that market.
-    const changes: { market: "us" | "nse"; title: string; body: string }[] = [];
-    for (const market of ["us", "nse"] as const) {
-      const now2: Record<string, string[]> = {};
+    // What each market says today, and what changed since the last morning.
+    const markets: { market: "nse" | "us" | "crypto"; title: string; body: string }[] = [];
+    const words = { BUY: "Now buy", SELL: "Now sell", AVOID: "Now stay out" } as Record<string, string>;
+    for (const market of ["nse", "us", "crypto"] as const) {
+      const changed: Record<string, string[]> = {};
+      const count: Record<string, number> = {};
+      const phases = new Map<string, string>();
+      let asOf = 0;
       for (const r of await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", market)).collect()) {
         const l = live(r, now);
         if (!l.phase) continue;
         const action = PHASES[l.phase].action;
-        if (r.monday && r.monday !== action) (now2[action] ??= []).push(r.symbol);
+        count[action] = (count[action] ?? 0) + 1;
+        phases.set(r.symbol, PHASES[l.phase].name);
+        asOf = Math.max(asOf, r.asOf ?? 0);
+        if (r.monday && r.monday !== action) (changed[action] ??= []).push(r.symbol.replace("USDT", ""));
         if (r.monday !== action) await ctx.db.patch(r._id, { monday: action });
       }
-      const words = { BUY: "Now buy", SELL: "Now sell", AVOID: "Now stay out" } as Record<string, string>;
-      const lines = Object.entries(now2).map(([a, x]) => `${words[a] ?? a}: ${x.slice(0, 12).join(", ")}${x.length > 12 ? ` and ${x.length - 12} more` : ""}`);
-      if (lines.length) changes.push({ market, title: `DCA changes this week, ${market === "us" ? "US stocks" : "NSE Kenya"}`, body: lines.join("\n") });
+      const lines = Object.entries(changed).map(([a, x]) => `${words[a] ?? a}: ${x.slice(0, 12).join(", ")}${x.length > 12 ? ` and ${x.length - 12} more` : ""}`);
+      if (!phases.size) lines.push("No signals this morning: prices are out of date.");
+      else {
+        if (!lines.length) lines.push("No changes since the last update.");
+        if (market === "crypto") lines.push(...COINS.map((c) => `${c.name}: ${phases.get(c.symbol) ?? "no signal"}`));
+        else lines.push(`${count.BUY ?? 0} to buy, ${count.SELL ?? 0} to sell, ${count.AVOID ?? 0} to stay out of. Prices to ${new Date(asOf).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}.`);
+      }
+      markets.push({ market, title: { nse: "NSE Kenya today", us: "US stocks today", crypto: "Crypto today" }[market], body: lines.join("\n") });
     }
     const prefs = await ctx.db.query("alertPrefs").collect();
     let sent = 0;
     for (const prof of await ctx.db.query("profiles").collect()) {
       const lines = byUser.get(prof.userId);
       const pr = prefs.find((r) => r.userId === prof.userId) ?? DEFAULT_PREFS;
-      for (const c of changes) {
-        if (pr.newSignals && pr.markets.includes(c.market)) sent += await deliverTo(ctx, prof.userId, { kind: "signal", tone: "neutral", ...c });
+      for (const m of markets) {
+        if (pr.newSignals && pr.markets.includes(m.market)) sent += await deliverTo(ctx, prof.userId, { kind: "signal", tone: "neutral", ...m });
       }
-      if (lines) {
-        // Someone keeping a plan asked for this, whatever markets they follow.
-        if (lines.length) sent += await deliverTo(ctx, prof.userId, { kind: "signal", market: "crypto", tone: "neutral", title: "Your DCA plan this week", plan: true, body: list(lines.sort((a, b) => a.rank - b.rank).map((x) => x.text)) });
-        continue;
-      }
-      if (!pr.newSignals || !pr.markets.includes("crypto")) continue;
-      sent += await deliverTo(ctx, prof.userId, { kind: "signal", market: "crypto", tone: "neutral", title: "DCA phases this week", body: list(coins) });
+      // Someone keeping a plan asked for this, whatever markets they follow.
+      const todo = lines?.filter((x) => monday || x.rank < 4) ?? [];
+      if (todo.length) sent += await deliverTo(ctx, prof.userId, { kind: "signal", market: "crypto", tone: "neutral", title: monday ? "Your DCA plan this week" : "Still to do in your DCA plan this week", plan: true, body: list(todo.sort((a, b) => a.rank - b.rank).map((x) => x.text)) });
     }
     return sent;
   },

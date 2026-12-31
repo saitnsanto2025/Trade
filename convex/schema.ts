@@ -181,7 +181,7 @@ export default defineSchema({
     startedAt: v.number(), // when live tracking began
     live: v.optional(v.object({ weeks: v.number(), plan: v.number(), plain: v.number() })),
     cutSince: v.optional(v.number()), // the trend broke then, with no buy phase since: anything held should be sold
-    monday: v.optional(v.string()), // the action at the last Monday message
+    monday: v.optional(v.string()), // the action at the last morning message (daily; it was weekly when named)
     note: v.optional(v.string()), // something the reader should know about this reading
     rules: v.optional(v.number()), // engine version that produced this row
     test: v.optional(v.object({ from: v.number(), plan: v.number(), weekly: v.number(), mix: v.number(), planDrop: v.number(), weeklyDrop: v.number() })), // stocks: backtest on stored prices
@@ -252,6 +252,7 @@ export default defineSchema({
     body: v.string(),
     signalId: v.optional(v.id("signals")),
     plan: v.optional(v.boolean()), // opens My plan when tapped
+    brief: v.optional(v.boolean()), // the super admin's morning brief: opens the Money adviser
     read: v.boolean(),
     createdAt: v.number(),
   })
@@ -284,6 +285,15 @@ export default defineSchema({
       spent: v.array(v.object({ category: v.string(), amount: v.number() })),
     })),
   }),
+
+  // The super admin's morning brief, one per day.
+  briefs: defineTable({
+    day: v.string(), // in Nairobi, YYYY-MM-DD
+    news: v.array(v.object({ what: v.string(), why: v.string(), source: v.string(), url: v.string(), at: v.number() })),
+    ideas: v.array(v.object({ title: v.string(), how: v.string(), first: v.string(), risk: v.string() })),
+    complete: v.boolean(), // false when the AI couldn't write it and these are only headlines
+    sentAt: v.optional(v.number()),
+  }).index("by_day", ["day"]),
 
   adviserProfiles: defineTable({
     userId: v.id("users"),
