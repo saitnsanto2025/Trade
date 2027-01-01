@@ -12,6 +12,8 @@ crons.daily("morning brief: send, 8am", { hourUTC: 5, minuteUTC: 0 }, internal.b
 // Made beforehand so it is ready. The second run does nothing if the first worked.
 crons.daily("morning brief: prepare", { hourUTC: 4, minuteUTC: 40 }, internal.brief.prepare, {});
 crons.daily("morning brief: prepare again", { hourUTC: 4, minuteUTC: 52 }, internal.brief.prepare, {});
+// Central banks publish at different times of day, so new exchange rates are looked for around the clock.
+crons.interval("exchange rates", { minutes: 15 }, internal.fx.refresh, {});
 crons.interval("data health", { hours: 6 }, internal.cycle.health, {});
 crons.daily("prune old candles", { hourUTC: 2, minuteUTC: 17 }, internal.maintenance.pruneCandles, {});
 

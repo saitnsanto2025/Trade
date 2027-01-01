@@ -308,6 +308,14 @@ export default defineSchema({
     example: v.string(),
   }).index("by_key", ["key"]).index("by_day", ["day"]),
 
+  // One row: every currency's rate for one US dollar (convex/fx.ts).
+  fxRates: defineTable({
+    rates: v.array(v.object({ code: v.string(), rate: v.number(), date: v.string(), name: v.union(v.string(), v.null()), symbol: v.union(v.string(), v.null()), type: v.string() })),
+    backup: v.boolean(), // from the second source, because the first didn't answer
+    checkedAt: v.number(),
+    changedAt: v.number(),
+  }),
+
   adviserProfiles: defineTable({
     userId: v.id("users"),
     sharePct: v.number(), // how much of the company the super admin owns

@@ -15,6 +15,7 @@ export function MobileMenu({
   onInstall,
   onPeople,
   onAdviser,
+  onCurrency,
   onSignOut,
 }: {
   me: Me;
@@ -26,6 +27,7 @@ export function MobileMenu({
   onInstall: () => void;
   onPeople: () => void;
   onAdviser?: () => void;
+  onCurrency?: () => void;
   onSignOut: () => void;
 }) {
   const first = useRef<HTMLButtonElement>(null);
@@ -79,6 +81,7 @@ export function MobileMenu({
         {item("Alerts", "Markets you follow and notifications", onAlerts)}
         {canInstall && item("Install app", "Add Trade Desk to your home screen", onInstall)}
         {onAdviser && item("Money adviser", "Tax, company structure and buying through the company", onAdviser)}
+        {onCurrency && item("Currency", "Shillings to any currency, and back", onCurrency)}
         {isAdmin && item("People", "Approve and manage access", onPeople)}
         <button
           onClick={() => {
