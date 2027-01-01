@@ -187,6 +187,7 @@ export default defineSchema({
     test: v.optional(v.object({ from: v.number(), plan: v.number(), weekly: v.number(), mix: v.number(), planDrop: v.number(), weeklyDrop: v.number() })), // stocks: backtest on stored prices
     history: v.optional(v.array(v.object({ t: v.number(), c: v.number(), p: v.string() }))), // coins: last year, by day
     ratios: v.optional(v.object({ days: v.number(), sharpe: v.number(), sortino: v.number(), omega: v.number(), omegaTrim: v.number() })), // coins: return for risk
+    votes: v.optional(v.array(v.number())), // coins: five trend votes, +1, -1 or 0, in the order of lib/cycle/trend.ts
     peak: v.optional(v.object({ price: v.number(), t: v.number() })), // coins: highest daily close
     turnover: v.optional(v.number()), // stocks: value traded on a typical day
     updatedAt: v.number(),

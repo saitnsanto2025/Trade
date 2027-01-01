@@ -6,6 +6,7 @@ import { ensureProfile } from "../convex/lib/access";
 import schema from "../convex/schema";
 import { analyse, DEFAULTS, phaseOf, RULES_VERSION, type Series } from "../lib/cycle/engine";
 import { peak, ratios } from "../lib/cycle/ratios";
+import { votes } from "../lib/cycle/trend";
 import { PHASES } from "../lib/cycle/assets";
 import { highLine, stockSnapshot, toSignal } from "../lib/cycle/signal";
 import { fillNote, typicalTurnover } from "../lib/cycle/liquidity";
@@ -112,6 +113,15 @@ describe("engine", () => {
     expect(p.score).toBeCloseTo(v.reduce((a, b) => a + b, 0) / v.length, 9);
   });
 
+  test("trend votes: known answers, and no looking ahead", () => {
+    const rise = Array.from({ length: 200 }, (_, i) => 1.01 ** i);
+    expect(votes(rise).at(-1)).toEqual([1, 1, 1, 1, 1]);
+    expect(votes(rise.map((x) => 1 / x)).at(-1)!.filter((_, i) => i !== 3)).toEqual([-1, -1, -1, -1]); // MACD can turn while a fall slows
+    expect(votes(rise)[99]).toBeNull();
+    const c = walk(400, 31).close;
+    expect(votes(c.slice(0, 300))).toEqual(votes(c).slice(0, 300));
+  });
+
   test("return for risk: known answers, and no comparison over unequal periods", () => {
     const r = ratios([100, 110, 99, 108.9, 98.01], 4)!; // +10%, -10%, +10%, -10%
     expect(r.omega).toBeCloseTo(1, 9);
@@ -160,6 +170,7 @@ describe("live crypto refresh", () => {
     expect(view!.coins[0].sources).toEqual(["Binance", "Coin Metrics"]);
     expect(view!.coins[2].indicators.map((i) => i.key).sort()).toEqual(["dayshigher", "mayer", "sthmvrv", "vwap"]);
     expect(view!.coins[0].history!.length).toBe(365);
+    expect(view!.coins.every((c) => c.votes?.length === 5 && c.votes[0] === (c.up ? 1 : -1))).toBe(true); // first vote is the signal's own trend
     expect(view!.coins.every((c) => c.ratios?.days === 1460 && c.peak!.price >= c.price!)).toBe(true);
     const why = (sym: string) => board!.find((s) => s.symbol === sym)!.analytics.reasons!.join("\n");
     expect(why("BTCUSDT")).toContain("Unrealised profit (NUPL)");
