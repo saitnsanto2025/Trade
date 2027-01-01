@@ -14,6 +14,7 @@ import type * as brief from "../brief.js";
 import type * as candles from "../candles.js";
 import type * as crons from "../crons.js";
 import type * as cycle from "../cycle.js";
+import type * as fx from "../fx.js";
 import type * as http from "../http.js";
 import type * as ingest from "../ingest.js";
 import type * as lib_access from "../lib/access.js";
@@ -39,6 +40,7 @@ declare const fullApi: ApiFromModules<{
   candles: typeof candles;
   crons: typeof crons;
   cycle: typeof cycle;
+  fx: typeof fx;
   http: typeof http;
   ingest: typeof ingest;
   "lib/access": typeof lib_access;

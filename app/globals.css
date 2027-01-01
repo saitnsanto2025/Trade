@@ -145,3 +145,66 @@ a,
 label {
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Currency tab. Reduced motion is handled by the rule above. */
+.fx-in {
+  animation: fx-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.fx-from-below {
+  animation: fx-slide 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --fx-y: 2.5rem;
+}
+.fx-from-above {
+  animation: fx-slide 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --fx-y: -2.5rem;
+}
+.fx-amount {
+  font-size: 2.25rem !important;
+  line-height: 1.1;
+}
+.fx-digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+}
+.fx-digit > span {
+  display: block;
+  transition: transform 0.6s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.fx-digit > span > span {
+  display: block;
+  height: 1em;
+}
+.fx-draw {
+  animation: fx-draw 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+}
+.fx-live {
+  animation: fx-live 2.4s ease-out infinite;
+}
+.fx-new {
+  animation: fx-new 2.5s ease-out;
+}
+.fx-wait {
+  background: linear-gradient(90deg, var(--color-raised) 25%, var(--color-line) 50%, var(--color-raised) 75%) 0 0 / 200% 100%;
+  animation: fx-wait 1.4s linear infinite;
+}
+@keyframes fx-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes fx-slide {
+  from { opacity: 0; transform: translateY(var(--fx-y)); }
+}
+@keyframes fx-draw {
+  from { clip-path: inset(-10% 100% -10% 0); }
+  to { clip-path: inset(-10% -2% -10% 0); }
+}
+@keyframes fx-live {
+  0% { box-shadow: 0 0 0 0 rgb(200 162 74 / 0.5); }
+  70%, 100% { box-shadow: 0 0 0 8px rgb(200 162 74 / 0); }
+}
+@keyframes fx-new {
+  from { background: var(--color-brass-soft); color: var(--color-brass); }
+}
+@keyframes fx-wait {
+  to { background-position: -200% 0; }
+}

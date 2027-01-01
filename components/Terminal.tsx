@@ -12,6 +12,7 @@ import { AdviserPanel } from "./AdviserPanel";
 import { AlertSettings } from "./AlertSettings";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { ChartPanel } from "./ChartPanel";
+import { CurrencyPanel } from "./CurrencyPanel";
 import { CyclePanel } from "./CyclePanel";
 import { InstallGuide } from "./InstallGuide";
 import { MobileMenu } from "./MobileMenu";
@@ -142,7 +143,7 @@ export function Terminal({ me }: { me: Me }) {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [view, setView] = useState<"desk" | "access" | "adviser">(target?.brief ? "adviser" : "desk");
+  const [view, setView] = useState<"desk" | "access" | "adviser" | "currency">(target?.brief ? "adviser" : "desk");
   const install = useInstall();
   useKeepPush();
 
@@ -248,7 +249,7 @@ export function Terminal({ me }: { me: Me }) {
               className="num hidden rounded-md border border-line px-3 py-1.5 text-sm whitespace-nowrap hover:border-line-strong xl:block"
               title="Capital and risk used to size every trade"
             >
-              <span className="text-muted">Capital </span>
+              <span className="hidden text-muted 2xl:inline">Capital </span>
               USD {fmtNum(s.capitalUsd, 0)} <span className="text-faint">/</span> KES {fmtNum(s.capitalKes, 0)}
               <span className="text-faint"> at </span>
               {fmtNum(s.riskPct, 2)}% risk
@@ -263,10 +264,20 @@ export function Terminal({ me }: { me: Me }) {
                 {view === "adviser" ? "Back to desk" : "Money adviser"}
               </button>
             )}
+            {isSuper && (
+              <button
+                onClick={() => setView(view === "currency" ? "desk" : "currency")}
+                className={`hidden rounded-md border px-3 py-1.5 text-sm font-semibold whitespace-nowrap lg:block ${
+                  view === "currency" ? "border-brass text-brass" : "border-line hover:border-line-strong"
+                }`}
+              >
+                {view === "currency" ? "Back to desk" : "Currency"}
+              </button>
+            )}
             {isAdmin && (
               <button
                 onClick={() => setView(view === "access" ? "desk" : "access")}
-                className={`hidden rounded-md border px-3 py-1.5 text-sm font-semibold lg:block ${
+                className={`hidden rounded-md border px-3 py-1.5 text-sm font-semibold xl:block ${
                   view === "access" ? "border-brass text-brass" : "border-line hover:border-line-strong"
                 }`}
               >
@@ -275,7 +286,7 @@ export function Terminal({ me }: { me: Me }) {
             )}
             <button
               onClick={() => void signOut()}
-              className="hidden rounded-md px-3 py-1.5 text-sm whitespace-nowrap text-muted hover:text-text lg:block"
+              className="hidden rounded-md px-3 py-1.5 text-sm whitespace-nowrap text-muted hover:text-text xl:block"
               title={me.email}
             >
               Sign out
@@ -300,6 +311,8 @@ export function Terminal({ me }: { me: Me }) {
         </div>
       ) : view === "adviser" && isSuper ? (
         <AdviserPanel />
+      ) : view === "currency" && isSuper ? (
+        <CurrencyPanel />
       ) : (
         <main className="mx-auto max-w-[1600px] space-y-4 px-4 pt-4 pb-6 lg:space-y-5 lg:px-6 lg:py-5">
           {/* Phone filters: market chips on every tab; timeframe chips on Trade, and on Signals when filtering by horizon. */}
@@ -421,6 +434,7 @@ export function Terminal({ me }: { me: Me }) {
           onInstall={() => setInstallOpen(true)}
           onPeople={() => setView("access")}
           onAdviser={isSuper ? () => setView("adviser") : undefined}
+          onCurrency={isSuper ? () => setView("currency") : undefined}
           onSignOut={() => void signOut()}
         />
       )}
