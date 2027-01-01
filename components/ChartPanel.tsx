@@ -1,7 +1,8 @@
 "use client";
 
-import { useQuery } from "convex/react";
-import { useMemo } from "react";
+import { useAction, useQuery } from "convex/react";
+import { useEffect, useMemo, useState } from "react";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { MARKET_LABEL, TIMEFRAMES, fmtPct, fmtPrice, relTime } from "@/lib/format";
 import { aggregate, atrPct, rsi, trendLabel, volatilityPct, type Candle } from "@/lib/indicators";
@@ -10,7 +11,33 @@ import { PriceChart, type Level } from "./PriceChart";
 import { PriceCredit } from "./PriceCredit";
 import type { Instrument, Signal } from "./types";
 
-const BARS_PER_YEAR: Record<string, number> = { "5m": 105_120, "1h": 8_760, "1d": 252 };
+const YEAR = 365 * 86_400_000;
+const SHORT = ["4h", "1d", "1w", "1m"];
+type Live = NonNullable<FunctionReturnType<typeof api.candles.live>> & { id: string };
+
+/** Coins trade around the clock, so the shorter timeframes come straight from the exchange and keep updating. */
+function useLive(key: string | null, timeframe: string) {
+  const load = useAction(api.candles.live);
+  const id = key?.startsWith("crypto:") && SHORT.includes(timeframe) ? `${key} ${timeframe}` : null;
+  const [got, setGot] = useState<Live | { id: string; candles: null } | null>(null);
+  useEffect(() => {
+    if (!id || !key) return;
+    let on = true;
+    const run = () =>
+      load({ instrumentKey: key, timeframe })
+        .catch(() => null)
+        // A failed update keeps the prices already on screen.
+        .then((r) => on && setGot((old) => (r ? { ...r, id } : old?.id === id ? old : { id, candles: null })));
+    void run();
+    const timer = setInterval(() => document.visibilityState === "visible" && void run(), 60_000);
+    return () => {
+      on = false;
+      clearInterval(timer);
+    };
+  }, [id, key, timeframe, load]);
+  const mine = id && got?.id === id ? got : null;
+  return { live: mine?.candles ? (mine as Live) : null, waiting: !!id && !mine };
+}
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" | "flat" }) {
   const cls = tone === "up" ? "text-buy" : tone === "down" ? "text-sell" : "";
@@ -37,13 +64,20 @@ export function ChartPanel({
 }) {
   const data = useQuery(api.candles.range, instrumentKey ? { instrumentKey, timeframe } : "skip");
 
-  const candles: Candle[] = useMemo(() => {
+  const { live, waiting } = useLive(instrumentKey, timeframe);
+
+  // `all` includes earlier bars that only feed the averages; `candles` is what's on screen.
+  const all: Candle[] = useMemo(() => {
+    if (live) return live.candles;
     const raw = data?.candles ?? [];
     // Keep roughly 100-300 bars on screen for readability.
     if (data?.interval === "5m" && timeframe === "1d") return aggregate(raw, 15 * 60_000);
     if (data?.interval === "1h" && timeframe === "1m") return aggregate(raw, 4 * 3_600_000);
     return raw;
-  }, [data, timeframe]);
+  }, [data, live, timeframe]);
+  const lead = live ? live.lead : data?.interval === "1d" ? data.lead : 0;
+  const candles = useMemo(() => all.slice(lead), [all, lead]);
+  const daily = !live && data?.interval === "1d";
 
   const levels: Level[] = useMemo(() => {
     if (!signal) return [];
@@ -56,20 +90,22 @@ export function ChartPanel({
   }, [signal]);
 
   const inst = data?.instrument ?? null;
-  const first = candles[0];
+  const first = lead > 0 ? all[lead - 1].c : candles[0]?.o;
   const last = candles[candles.length - 1];
-  const change = first && last ? ((last.c - first.o) / first.o) * 100 : null;
+  const change = first && last ? ((last.c - first) / first) * 100 : null;
   const hi = candles.length ? Math.max(...candles.map((c) => c.h)) : null;
   const lo = candles.length ? Math.min(...candles.map((c) => c.l)) : null;
-  const closes = candles.map((c) => c.c);
+  const closes = all.map((c) => c.c);
   const r = rsi(closes);
-  const atr = atrPct(candles);
-  const vol = data ? volatilityPct(data.candles, BARS_PER_YEAR[data.interval] ?? 252) : null;
-  const trend = trendLabel(candles);
+  const atr = atrPct(all);
+  // Stocks don't trade every day, so count the bars there really are in a year.
+  const perYear = all.length > 1 ? ((all.length - 1) * YEAR) / (all[all.length - 1].t - all[0].t) : 252;
+  const vol = volatilityPct(all, perYear);
+  const trend = trendLabel(all);
   const tfLabel = TIMEFRAMES.find((t) => t.key === timeframe)?.long ?? timeframe;
-  // The change is measured over the bars on screen, which for daily-only
-  // markets can be longer than the timeframe button suggests.
-  const changeLabel = data?.fallback ? `the last ${candles.length} trading days` : tfLabel;
+  const tooShort = daily && data.fallback;
+  const changeLabel = tooShort ? "1 week" : tfLabel;
+  const price = live && last ? { now: last.c, at: null } : { now: inst?.lastPrice, at: inst?.lastTime };
 
   return (
     <section className="flex flex-col rounded-lg border border-line bg-panel lg:min-h-[520px]" aria-label="Price chart">
@@ -103,23 +139,23 @@ export function ChartPanel({
         {inst && (
           <div className="w-full sm:ml-auto sm:w-auto sm:text-right">
             <div className="num expanded text-2xl font-semibold">
-              {fmtPrice(inst.lastPrice)} <span className="text-sm font-normal text-muted">{inst.currency}</span>
+              {fmtPrice(price.now)} <span className="text-sm font-normal text-muted">{inst.currency}</span>
             </div>
             <div className={`num text-sm ${change == null ? "text-muted" : change >= 0 ? "text-buy" : "text-sell"}`}>
               {fmtPct(change, 2, true)} over {changeLabel}
             </div>
-            <div className="text-xs text-faint">Price updated {relTime(inst.lastTime)}</div>
+            <div className="text-xs text-faint">{live ? `Live from ${live.source}` : `Price updated ${relTime(price.at)}`}</div>
           </div>
         )}
       </div>
 
-      {data?.fallback && candles.length >= 2 && (
+      {tooShort && !waiting && candles.length >= 2 && (
         <p className="border-b border-line px-4 py-2 text-xs text-muted">
-          This market publishes daily candles only, so {tfLabel} shows the last {candles.length} trading days.
+          {inst?.market === "crypto" ? "Live prices can't be reached right now" : "This market has one price a day"}, so {tfLabel} shows the last week, the shortest view there is.
         </p>
       )}
       <div className="relative h-[300px] shrink-0 px-1 pt-2 sm:h-[380px] lg:h-auto lg:min-h-[360px] lg:flex-1 lg:shrink">
-        {data === undefined && instrumentKey ? (
+        {(data === undefined || waiting) && instrumentKey ? (
           <div className="absolute inset-0 grid place-items-center text-muted">Loading prices…</div>
         ) : candles.length < 2 ? (
           <div className="absolute inset-0 grid place-items-center px-8 text-center text-muted">
@@ -128,7 +164,7 @@ export function ChartPanel({
               : "Prices appear here once a bot publishes its first candles."}
           </div>
         ) : (
-          <PriceChart candles={candles} levels={levels} side={signal?.side ?? null} intraday={data?.interval !== "1d"} />
+          <PriceChart view={`${instrumentKey} ${timeframe}`} candles={all} lead={lead} levels={levels} side={signal?.side ?? null} intraday={!daily} />
         )}
       </div>
 

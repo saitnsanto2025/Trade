@@ -1,8 +1,10 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
+import { action, internalQuery, query } from "./_generated/server";
 import { approvedProfile } from "./lib/access";
 import { marketsFor } from "./markets";
-import { tracked } from "../lib/cycle/assets";
+import { internal } from "./_generated/api";
+import { COINS, tracked } from "../lib/cycle/assets";
+import { LIVE, liveCandles, type Bar } from "../lib/cycle/live";
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -16,9 +18,16 @@ const PLAN: Record<string, { interval: "5m" | "1h" | "1d"; window: number }> = {
   "1y": { interval: "1d", window: 366 * DAY },
 };
 
-// Markets that only publish daily candles never have intraday bars, so short
-// timeframes fall back to a readable number of daily bars.
-const MIN_DAILY_WINDOW = 90 * DAY;
+// Markets with daily candles only can't show hours, so the shortest view is a week.
+const SHORTEST = 7 * DAY;
+// Extra bars before the window, so averages and RSI are right from its first bar.
+const WARMUP = 90 * DAY;
+
+function lead(rows: { t: number }[], from: number) {
+  const i = rows.findIndex((r) => r.t >= from);
+  // Thinly traded shares can have almost no days in a week: keep at least five on screen.
+  return Math.max(0, Math.min(i < 0 ? rows.length : i, rows.length - 5));
+}
 
 export const range = query({
   args: { instrumentKey: v.string(), timeframe: v.string() },
@@ -29,17 +38,7 @@ export const range = query({
       .query("instruments")
       .withIndex("by_key", (q) => q.eq("key", instrumentKey))
       .unique();
-    if (!inst) return { instrument: null, interval: plan.interval, fallback: false, candles: [] };
-
-    const intraday = inst.market === "deriv";
-    let interval = plan.interval;
-    let window = plan.window;
-    let fallback = false;
-    if (!intraday && interval !== "1d") {
-      interval = "1d";
-      window = Math.max(window, MIN_DAILY_WINDOW);
-      fallback = true;
-    }
+    if (!inst) return { instrument: null, interval: plan.interval, fallback: false, lead: 0, candles: [] };
 
     const anchor = inst.lastTime ?? Date.now();
     const load = async (iv: "5m" | "1h" | "1d", from: number) =>
@@ -50,13 +49,15 @@ export const range = query({
         )
         .take(9000);
 
-    let rows = await load(interval, anchor - window);
-    if (rows.length < 2 && interval !== "1d") {
+    let interval = plan.interval;
+    let from = anchor - plan.window;
+    let rows = inst.market === "deriv" && interval !== "1d" ? await load(interval, from) : [];
+    if (rows.length < 2) {
       interval = "1d";
-      window = Math.max(window, MIN_DAILY_WINDOW);
-      fallback = true;
-      rows = await load("1d", anchor - window);
+      from = anchor - Math.max(plan.window, SHORTEST);
+      rows = await load("1d", from - WARMUP);
     }
+    const fallback = interval === "1d" && plan.window < SHORTEST;
 
     return {
       instrument: {
@@ -70,7 +71,8 @@ export const range = query({
         prevClose: inst.prevClose ?? null,
       },
       interval,
-      fallback,
+      fallback, // the button asks for hours, but only daily prices exist
+      lead: lead(rows, from), // how many candles come before the chosen window
       candles: rows.map((r) => ({ t: r.t, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v ?? 0 })),
     };
   },
@@ -101,5 +103,26 @@ export const instruments = query({
       );
     }
     return out.sort((a, b) => a.market.localeCompare(b.market) || a.symbol.localeCompare(b.symbol));
+  },
+});
+
+export const allowed = internalQuery({
+  args: {},
+  handler: async (ctx) => !!(await approvedProfile(ctx)),
+});
+
+/** Today's coin prices straight from the exchange, for the timeframes that daily candles can't show. */
+export const live = action({
+  args: { instrumentKey: v.string(), timeframe: v.string() },
+  handler: async (ctx, { instrumentKey, timeframe }): Promise<{ candles: Bar[]; lead: number; source: string } | null> => {
+    if (!(await ctx.runQuery(internal.candles.allowed, {}))) return null;
+    const coin = COINS.find((c) => `crypto:${c.symbol}` === instrumentKey);
+    if (!coin || !LIVE[timeframe]) return null;
+    try {
+      return await liveCandles(coin, timeframe, Date.now());
+    } catch (e) {
+      console.warn("Live candles:", e instanceof Error ? e.message : e);
+      return null; // the chart keeps showing daily prices
+    }
   },
 });

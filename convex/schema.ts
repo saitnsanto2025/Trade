@@ -190,6 +190,7 @@ export default defineSchema({
     votes: v.optional(v.array(v.number())), // coins: five trend votes, +1, -1 or 0, in the order of lib/cycle/trend.ts
     peak: v.optional(v.object({ price: v.number(), t: v.number() })), // coins: highest daily close
     turnover: v.optional(v.number()), // stocks: value traded on a typical day
+    moves: v.optional(v.array(v.object({ t: v.number(), p: v.string() }))), // the phase a year ago, then each change since
     updatedAt: v.number(),
   })
     .index("by_key", ["key"])
