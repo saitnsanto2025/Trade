@@ -37,6 +37,10 @@ A lesson idea changes a signal only after it passes a test whose pass mark was w
 | Fear & Greed carries little information | Agrees with the platform's own test: shown, but it changes no signal |
 | Short selling on -1 | Not built: going short lost money on all four coins in the backtest |
 
+## The cycle drawing
+
+The course's "Generic Long Term Market Cycle" drawing is the map at the top of the Signals screen, for every market. Its eight points are the platform's eight phases, each with what to do and when it applies. `tests/map.test.ts` checks that the words match the rules in `engine.ts` and the amounts in `simulate.ts`. The drawing shows a typical order, not a forecast.
+
 ## Not affected
 
 Deriv signals come from the `mt5` bot. US and NSE stocks have no NUPL, so their scores are unchanged.

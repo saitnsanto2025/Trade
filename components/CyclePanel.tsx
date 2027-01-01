@@ -22,46 +22,6 @@ const tone = (p?: string) => {
   return side === "buy" ? "text-buy" : side === "sell" ? "text-sell" : "text-brass";
 };
 
-// Where each phase sits on the cycle, left (bottom) to right (after the top).
-const SPOT: Record<Phase, number> = {
-  SDCA_BUY: 0.13, LUMP_SUM: 0.22, DCA: 0.29, DCA_MANAGE: 0.36, DCA_SMALLCAPS: 0.43, SDCA_SELL: 0.54, CUT: 0.65, AVOID: 0.77,
-};
-const W = 900;
-const H = 230;
-const cx = (u: number) => u * W;
-const cy = (u: number) => 118 + 72 * Math.cos(((u - 0.13) / 0.41) * Math.PI);
-
-function Curve({ coins, phone = false }: { coins: Coin[]; phone?: boolean }) {
-  const fs = phone ? 30 : 16;
-  const line = Array.from({ length: 121 }, (_, i) => i / 120).map((u, i) => `${i ? "L" : "M"}${cx(u).toFixed(1)},${cy(u).toFixed(1)}`).join("");
-  const arc = (a: number, b: number) =>
-    Array.from({ length: 21 }, (_, i) => a + ((b - a) * i) / 20).map((u, i) => `${i ? "L" : "M"}${cx(u).toFixed(1)},${cy(u).toFixed(1)}`).join("");
-  const at = (Object.keys(SPOT) as Phase[]).map((p) => ({ p, names: coins.filter((c) => c.phase === p).map((c) => short(c.symbol)) })).filter((x) => x.names.length);
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className={phone ? "w-full sm:hidden" : "hidden w-full sm:block"} role="img" aria-label={`Market cycle. ${at.map((x) => `${x.names.join(", ")}: ${PHASES[x.p].name}`).join(". ")}`}>
-      <path d={arc(0.05, 0.46)} stroke="var(--color-buy)" strokeOpacity="0.28" strokeWidth="16" fill="none" />
-      <path d={arc(0.5, 0.88)} stroke="var(--color-sell)" strokeOpacity="0.28" strokeWidth="16" fill="none" />
-      <path d={line} stroke="var(--color-text)" strokeWidth="2" fill="none" />
-      <g className="fill-muted" fontSize={phone ? 27 : 15}>
-        <text x={phone ? 4 : cx(0.13)} y={H - 6} textAnchor={phone ? "start" : "middle"}>Buy the value zone</text>
-        <text x={cx(0.54)} y="26" textAnchor="middle">Sell in steps</text>
-        <text x={W - 4} y={H - 6} textAnchor="end">Next cycle</text>
-      </g>
-      {at.map(({ p, names }) => {
-        const x = cx(SPOT[p]), y = cy(SPOT[p]), label = names.join("  "), w = label.length * fs * 0.62 + 22, h = fs * 1.9;
-        const top = p === "SDCA_SELL" ? y + 20 : y - h - 20;
-        return (
-          <g key={p}>
-            <circle cx={x} cy={y} r="8" fill="var(--color-brass)" stroke="var(--color-ink)" strokeWidth="2" />
-            <rect x={Math.max(4, x - w / 2)} y={top} width={w} height={h} rx="6" fill="var(--color-raised)" stroke="var(--color-brass)" />
-            <text x={Math.max(4, x - w / 2) + w / 2} y={top + h * 0.68} textAnchor="middle" fontSize={fs} fontWeight="600" className="fill-text">{label}</text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
 function CoinCard({ c, active, onPick }: { c: Coin; active: boolean; onPick: () => void }) {
   const ph = c.phase ? PHASES[c.phase as Phase] : null;
   return (
@@ -106,10 +66,11 @@ function More({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-/** Last year's price, coloured by what the rules said each day. */
-function History({ c }: { c: Coin }) {
-  const h = c.history ?? [];
-  if (h.length < 30) return null;
+/** Price over the chosen timeframe, coloured by what the rules said each day. Closes are daily, so a week is the shortest. */
+function History({ c, timeframe }: { c: Coin; timeframe: string }) {
+  const span = timeframe === "1y" ? { days: 365, text: "year" } : timeframe === "1m" ? { days: 31, text: "month" } : { days: 7, text: "week" };
+  const h = (c.history ?? []).slice(-(span.days + 1));
+  if (h.length < 2) return null;
   const w = 900, ht = 200, lo = Math.min(...h.map((d) => d.c)), hi = Math.max(...h.map((d) => d.c));
   const x = (i: number) => (i / (h.length - 1)) * w;
   const y = (v: number) => 8 + (1 - (v - lo) / (hi - lo || 1)) * (ht - 16);
@@ -122,7 +83,7 @@ function History({ c }: { c: Coin }) {
   });
   return (
     <figure>
-      <h3 className="font-semibold">{c.name} over the last year</h3>
+      <h3 className="font-semibold">{c.name} over the last {span.text}</h3>
       <svg viewBox={`0 0 ${w} ${ht}`} preserveAspectRatio="none" className="mt-2 h-40 w-full sm:h-48" role="img" aria-label={`${c.name} price from ${fmtPrice(h[0].c)} to ${fmtPrice(h[h.length - 1].c)}, coloured by buy or stay-out phases`}>
         {runs.map((r) => (
           <polyline
@@ -373,26 +334,25 @@ function Backtest() {
   );
 }
 
-export function CycleView({ data, onSave }: { data: CycleData | null; onSave: (key: string, label: string) => void }) {
+export function CycleView({ data, timeframe = "1y", onSave }: { data: CycleData | null; timeframe?: string; onSave: (key: string, label: string) => void }) {
   const [picked, setPicked] = useState("BTCUSDT");
   if (!data) return <section className="h-64 animate-pulse rounded-lg border border-line bg-panel" aria-label="Loading cycle signals" />;
   const coin = data.coins.find((c) => c.symbol === picked) ?? data.coins[0];
   return (
     <section className="rounded-lg border border-line bg-panel" aria-label="DCA cycle signals">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
-        <h2 className="font-semibold">Where each coin is in the cycle</h2>
+        <h2 className="font-semibold">Your four coins in detail</h2>
         {coin?.asOf && <span className="text-xs text-muted">Daily close of {fmtDate(coin.asOf)}, from {coin.sources.join(", ")}</span>}
       </div>
       {!data.coins.length ? (
         <p className="px-4 py-10 text-center text-sm text-muted">The first cycle reading is being calculated. It refreshes every hour.</p>
       ) : (
         <div className="space-y-6 px-4 py-4">
-          <div className="mx-auto max-w-4xl"><Curve coins={data.coins} /><Curve coins={data.coins} phone /></div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {data.coins.map((c) => <CoinCard key={c.symbol} c={c} active={c.symbol === coin.symbol} onPick={() => setPicked(c.symbol)} />)}
           </div>
           {data.mood && <Mood m={data.mood} />}
-          <History c={coin} />
+          <History c={coin} timeframe={timeframe} />
           <div className="lg:space-y-6 max-lg:-mb-4">
           {coin.indicators.length > 0 && (
             <More title={`${coin.name} indicators`}>
@@ -413,8 +373,8 @@ export function CycleView({ data, onSave }: { data: CycleData | null; onSave: (k
   );
 }
 
-export function CyclePanel() {
+export function CyclePanel({ timeframe }: { timeframe: string }) {
   const data = useQuery(api.cycle.crypto, {});
   const save = useMutation(api.cycle.saveReading);
-  return <CycleView data={data ?? null} onSave={(key, label) => void save({ key, label })} />;
+  return <CycleView data={data ?? null} timeframe={timeframe} onSave={(key, label) => void save({ key, label })} />;
 }

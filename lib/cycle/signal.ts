@@ -1,5 +1,6 @@
 import { analyse, type Day, type Phase, type Series } from "./engine";
 import { PHASES } from "./assets";
+import { moves, type Move } from "./map";
 import { PLAN, simulate, steadyMix } from "./simulate";
 import { CHECKED, troubled } from "./troubled";
 
@@ -26,6 +27,7 @@ export type Snapshot = {
   caution?: string; // something prices can't show, for a phase that is still given
   test?: StockTest;
   cutSince?: number;
+  moves?: Move[]; // phase changes over the last year
   turnover?: number; // value traded on a typical day
 };
 
@@ -180,7 +182,7 @@ export function stockSnapshot(
   if (trouble && PHASES[d.phase].side === "buy") {
     return { ...base, problem: `${trouble.why}. By price alone it looks like a buy, but a low price isn't a bargain here, so the signal is held back. Checked ${CHECKED}.` };
   }
-  return { ...base, ...(trouble ? { caution: `${trouble.why}. Checked ${CHECKED}.` } : {}), phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), cutSince: cutSince(s.t, days), test: testStock(id.market, s, days) };
+  return { ...base, ...(trouble ? { caution: `${trouble.why}. Checked ${CHECKED}.` } : {}), phase: d.phase, score: d.score, up: d.up, since: phaseStart(s.t, days), moves: moves(s.t, days), cutSince: cutSince(s.t, days), test: testStock(id.market, s, days) };
 }
 
 /** Where the price sits against its highest daily close. */

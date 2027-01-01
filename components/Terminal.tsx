@@ -13,6 +13,7 @@ import { AlertSettings } from "./AlertSettings";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { ChartPanel } from "./ChartPanel";
 import { CurrencyPanel } from "./CurrencyPanel";
+import { CycleMap } from "./CycleMap";
 import { CyclePanel } from "./CyclePanel";
 import { InstallGuide } from "./InstallGuide";
 import { MobileMenu } from "./MobileMenu";
@@ -315,10 +316,10 @@ export function Terminal({ me }: { me: Me }) {
         <CurrencyPanel />
       ) : (
         <main className="mx-auto max-w-[1600px] space-y-4 px-4 pt-4 pb-6 lg:space-y-5 lg:px-6 lg:py-5">
-          {/* Phone filters: market chips on every tab; timeframe chips on Trade, and on Signals when filtering by horizon. */}
+          {/* Phone filters: market chips on every tab; timeframe chips on Trade and Signals. */}
           <div className={`space-y-2 lg:hidden ${tab === "plan" ? "hidden" : ""}`}>
             {tab !== "plan" && <Chips label="Market" value={market} onChange={pickMarket} options={marketOptions} />}
-            {(tab === "trade" || (tab === "signals" && !allHorizons)) && (
+            {(tab === "trade" || tab === "signals") && (
               <Chips label="Timeframe" value={timeframe} onChange={onTimeframe} options={tfOptions} />
             )}
           </div>
@@ -327,9 +328,21 @@ export function Terminal({ me }: { me: Me }) {
             <ReadinessStrip rows={overview ?? null} market={market} onPick={pickMarket} detail={tab === "markets"} />
           </div>
 
+          <div className={show("signals")}>
+            <CycleMap
+              market={market}
+              timeframe={timeframe}
+              onOpen={(key) => {
+                setInstrumentKey(key);
+                setSelectedId(signals?.find((x) => x.instrumentKey === key)?.id ?? "none");
+                goTo("trade", true);
+              }}
+            />
+          </div>
+
           {(market === "crypto" || market === "all") && (
             <div className={show("signals")}>
-              <CyclePanel />
+              <CyclePanel timeframe={timeframe} />
             </div>
           )}
 

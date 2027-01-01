@@ -14,7 +14,7 @@ type Num = number | null;
 export type Bar = { t: number; o: number; h: number; l: number; c: number; v: number }; // v in quote currency
 export type Chain = Map<number, { price: Num; mvrv: Num; mcap: Num; issuance: Num; addresses: Num }>;
 
-async function getJson(url: string): Promise<unknown> {
+export async function getJson(url: string): Promise<unknown> {
   let err: unknown;
   for (let i = 0; i < 3; i++) {
     try {

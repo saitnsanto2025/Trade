@@ -4,11 +4,13 @@ import { analyse, RULES_VERSION, type IndicatorKey, type Phase, type Series } fr
 import { PLAN, simulate } from "../lib/cycle/simulate";
 import { peak, ratios, type Ratios } from "../lib/cycle/ratios";
 import { adjustNse, cutSince, highLine, phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
+import { moves, type Move } from "../lib/cycle/map";
 import { votes } from "../lib/cycle/trend";
 import { troubled } from "../lib/cycle/troubled";
 import { typicalTurnover } from "../lib/cycle/liquidity";
 import { assemble, blockchainChart, DAY, fearGreed, onChain, prices, type Chain } from "../lib/cycle/sources";
 import { internal } from "./_generated/api";
+import { marketsFor } from "./markets";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { approvedProfile, requireApproved } from "./lib/access";
@@ -32,7 +34,7 @@ type Row = {
   phase?: string; score?: number; up?: boolean; since: number; price?: number; asOf?: number; problem?: string;
   indicators: { key: string; value?: number; rank?: number }[]; sources: string[];
   startedAt: number; live?: { weeks: number; plan: number; plain: number };
-  votes?: number[]; ratios?: Ratios; peak?: { price: number; t: number }; turnover?: number;
+  moves?: Move[]; votes?: number[]; ratios?: Ratios; peak?: { price: number; t: number }; turnover?: number;
   cutSince?: number; note?: string; rules?: number; test?: Snapshot["test"]; history?: { t: number; c: number; p: string }[];
 };
 
@@ -62,6 +64,7 @@ const rowArg = v.object({
   peak: v.optional(v.object({ price: v.number(), t: v.number() })),
   turnover: v.optional(v.number()),
   votes: v.optional(v.array(v.number())),
+  moves: v.optional(v.array(v.object({ t: v.number(), p: v.string() }))),
 });
 
 function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
@@ -69,7 +72,7 @@ function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
     key: `${x.market}:${x.symbol}`, market: x.market, symbol: x.symbol, name: x.name ?? x.symbol, currency: x.currency,
     phase: x.phase ?? undefined, score: x.score ?? undefined, up: x.up ?? undefined, since: x.since,
     price: x.price ?? undefined, asOf: x.asOf ?? undefined, problem: x.problem,
-    indicators: [], sources: [], startedAt, rules: RULES_VERSION, test: x.test, cutSince: x.cutSince, turnover: x.turnover, note: x.caution, ...more,
+    indicators: [], sources: [], startedAt, rules: RULES_VERSION, test: x.test, cutSince: x.cutSince, turnover: x.turnover, note: x.caution, moves: x.moves ?? [], ...more,
   };
 }
 
@@ -175,7 +178,7 @@ export const refreshCrypto = internalAction({
         ];
         const used = indicators.filter((x) => x.rank != null).length;
         rows.push(toRow(snap, startedAt, {
-          indicators, sources, note, ratios: ratios(s.close), peak: top, votes: votes(s.close)[n - 1] ?? undefined,
+          indicators, sources, note, ratios: ratios(s.close), peak: top, votes: votes(s.close)[n - 1] ?? undefined, moves: moves(s.t, days),
           history: s.t.slice(-365).flatMap((t, i) => {
             const j = n - Math.min(365, n) + i;
             const phase = days[j].phase;
@@ -251,7 +254,7 @@ export const stockList = internalQuery({
       const rows = await ctx.db.query("instruments").withIndex("by_market", (q) => q.eq("market", m)).collect();
       out.push(...rows.filter((i) => tracked(m, i.symbol)).map((i) => ({
         key: i.key, market: m, symbol: i.symbol, name: i.name, currency: i.currency, lastTime: i.lastTime ?? 0,
-        due: ((r) => !r || r.rules !== RULES_VERSION || i.updatedAt >= r.updatedAt || now - r.updatedAt > DAY || outdated(m, i.symbol, r.phase))(read.get(i.key)),
+        due: ((r) => !r || !r.moves || r.rules !== RULES_VERSION || i.updatedAt >= r.updatedAt || now - r.updatedAt > DAY || outdated(m, i.symbol, r.phase))(read.get(i.key)),
       })));
     }
     return out;
@@ -357,6 +360,23 @@ export const crypto = query({
       mood: await ctx.db.query("mood").first().then((m) => m && { value: m.value, label: m.label, t: m.t }),
       readings: readings.map((r) => ({ key: r.key, label: r.label, at: r.at })),
     };
+  },
+});
+
+/** Every tracked coin and stock with its phase, for the cycle map. */
+export const map = query({
+  args: { market: v.string() },
+  handler: async (ctx, { market }) => {
+    if (!(await approvedProfile(ctx))) return null;
+    const out = [];
+    for (const m of ["crypto", "us", "nse"] as const) {
+      if (!marketsFor(market).includes(m)) continue;
+      const rows = await ctx.db.query("cycle").withIndex("by_market", (q) => q.eq("market", m)).collect();
+      out.push(...rows.filter((r) => tracked(m, r.symbol)).map((r) => ({
+        key: r.key, market: m, symbol: r.symbol, name: r.name, phase: r.phase ?? null, since: r.since, asOf: r.asOf, moves: r.moves ?? [],
+      })));
+    }
+    return out.sort((a, b) => a.market.localeCompare(b.market) || a.symbol.localeCompare(b.symbol));
   },
 });
 

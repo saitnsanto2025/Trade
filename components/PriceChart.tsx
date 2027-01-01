@@ -30,21 +30,27 @@ const COLORS = {
 };
 
 export function PriceChart({
-  candles,
+  candles: all,
+  lead = 0,
+  view = "",
   levels,
   side,
   intraday,
 }: {
   candles: Candle[];
+  view?: string; // what is being shown: new prices for the same view keep the reader's zoom
+  lead?: number; // candles before the window: they feed the averages but aren't drawn
   levels: Level[];
   side: "buy" | "sell" | "neutral" | null;
   intraday: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const zoom = useRef<{ view: string; range: { from: number; to: number } } | null>(null);
 
   useEffect(() => {
     if (!box.current) return;
+    const candles = all.slice(lead);
     const chart = createChart(box.current, {
       autoSize: true,
       layout: {
@@ -93,9 +99,9 @@ export function PriceChart({
     const toTime = (ms: number) => Math.floor(ms / 1000) as UTCTimestamp;
     series.setData(candles.map((c) => ({ time: toTime(c.t), open: c.o, high: c.h, low: c.l, close: c.c })));
 
-    const closes = candles.map((c) => c.c);
+    const closes = all.map((c) => c.c);
     const addSma = (period: number, color: string) => {
-      const values = sma(closes, period);
+      const values = sma(closes, period).slice(lead);
       if (values.every((x) => x == null)) return;
       const line = chart.addSeries(LineSeries, {
         color,
@@ -149,22 +155,27 @@ export function PriceChart({
 
     // The chart is often built while its tab is hidden and has no width. Fit the
     // bars again whenever it gains or changes width, or they stay squeezed.
+    const kept = zoom.current?.view === view ? zoom.current.range : null;
+    const place = () => (kept ? chart.timeScale().setVisibleLogicalRange(kept) : chart.timeScale().fitContent());
     let width = 0;
     const fit = new ResizeObserver(([e]) => {
       const w = Math.round(e.contentRect.width);
       if (w && w !== width) {
         width = w;
-        requestAnimationFrame(() => chartRef.current === chart && chart.timeScale().fitContent());
+        requestAnimationFrame(() => chartRef.current === chart && place());
       }
     });
     fit.observe(box.current);
-    chart.timeScale().fitContent();
+    place();
     return () => {
       fit.disconnect();
+      const r = width ? chart.timeScale().getVisibleLogicalRange() : null;
+      // Only a real zoom or scroll is worth keeping.
+      zoom.current = r && r.to - r.from < (candles.length - 1) * 0.95 ? { view, range: { from: r.from, to: r.to } } : null;
       chart.remove();
       chartRef.current = null;
     };
-  }, [candles, levels, side, intraday]);
+  }, [all, lead, view, levels, side, intraday]);
 
   return <div ref={box} className="h-full w-full" role="img" aria-label="Price chart with entry, stop and target levels" />;
 }
