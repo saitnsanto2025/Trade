@@ -26,6 +26,7 @@ import { SignalBoard } from "./SignalBoard";
 import { StockEvidence } from "./StockEvidence";
 import { TicketPanel } from "./TicketPanel";
 import { useKeepPush } from "./useKeepPush";
+import { placeAfterUpdate, savePlace, type Place } from "@/lib/update";
 import type { Me } from "./types";
 
 const MARKETS = (["all", "deriv", "us", "nse", "crypto"] as const).filter((m) => !isHidden(m));
@@ -47,6 +48,13 @@ function initialTarget(): OpenTarget | null {
   if (!market || !(MARKETS as readonly string[]).includes(market)) return null;
   window.history.replaceState(null, "", window.location.pathname);
   return { market, signalId: q.get("signal") };
+}
+
+/** After an automatic update, back to the same screen. A notification tap still wins. */
+function resumePlace(): Place | null {
+  if (typeof window === "undefined" || window.location.search) return null;
+  const p = placeAfterUpdate();
+  return p && (MARKETS as readonly string[]).includes(p.market) ? p : null;
 }
 
 function Segmented<T extends string>({
@@ -133,19 +141,21 @@ const TAB_LABEL: Record<Tab, string> = { signals: "Signals", plan: "My plan", tr
 
 export function Terminal({ me }: { me: Me }) {
   const { signOut } = useAuthActions();
+  const [resume] = useState(resumePlace);
   const [target] = useState(initialTarget);
-  const [market, setMarket] = useState<string>((target && !target.plan ? target.market : null) ?? visibleMarket(me.settings.defaultMarket || "all"));
-  const [timeframe, setTimeframe] = useState<string>(me.settings.defaultTimeframe || "1m");
+  const [market, setMarket] = useState<string>((target && !target.plan ? target.market : null) ?? resume?.market ?? visibleMarket(me.settings.defaultMarket || "all"));
+  const [timeframe, setTimeframe] = useState<string>(resume?.timeframe ?? (me.settings.defaultTimeframe || "1m"));
   const [allHorizons, setAllHorizons] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(target?.signalId ?? null);
-  const [instrumentKey, setInstrumentKey] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(target?.plan ? "plan" : target?.signalId ? "trade" : "signals");
+  const [selectedId, setSelectedId] = useState<string | null>(target?.signalId ?? resume?.signalId ?? null);
+  const [instrumentKey, setInstrumentKey] = useState<string | null>(resume?.instrumentKey ?? null);
+  const [tab, setTab] = useState<Tab>(target?.plan ? "plan" : target?.signalId ? "trade" : resume && resume.tab in TAB_LABEL ? (resume.tab as Tab) : "signals");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [view, setView] = useState<"desk" | "access" | "adviser" | "currency">(target?.brief ? "adviser" : "desk");
+  const [view, setView] = useState<"desk" | "access" | "adviser" | "currency">(target?.brief ? "adviser" : ((resume?.view as "desk" | undefined) ?? "desk"));
   const install = useInstall();
+  useEffect(() => savePlace({ market, timeframe, tab, view, signalId: selectedId, instrumentKey }), [market, timeframe, tab, view, selectedId, instrumentKey]);
   useKeepPush();
 
   const overview = useQuery(api.markets.overview, {});
