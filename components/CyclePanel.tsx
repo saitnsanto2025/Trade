@@ -7,6 +7,7 @@ import { api } from "@/convex/_generated/api";
 import { COINS, INDICATORS, MANUAL, PHASES, SCALE, scaleLabel, scaleScore } from "@/lib/cycle/assets";
 import backtest from "@/lib/cycle/backtest.json";
 import luck from "@/lib/cycle/luck.json";
+import { VOTES } from "@/lib/cycle/trend";
 import type { IndicatorKey, Phase } from "@/lib/cycle/engine";
 import { fmtDate, fmtNum, fmtPrice, relTime } from "@/lib/format";
 import { useNow } from "./TicketPanel";
@@ -255,6 +256,35 @@ function Mood({ m }: { m: NonNullable<CycleData["mood"]> }) {
   );
 }
 
+/** Five trend indicators scored +1 or -1 and averaged. A second opinion only. */
+function TrendCheck({ v, up }: { v: number[]; up?: boolean }) {
+  const avg = v.reduce((a, b) => a + b, 0) / v.length;
+  const agrees = up === undefined || avg === 0 ? null : avg > 0 === up;
+  return (
+    <div className="min-w-0">
+      <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
+        <span>{v.filter((x) => x > 0).length} of {v.length} point up</span>
+        <span className="num"><b>{avg > 0 ? "+" : ""}{avg.toFixed(1)}</b><span className="text-muted"> from -1 to +1</span></span>
+      </div>
+      <div className="relative mt-2 h-1.5 rounded-full bg-gradient-to-r from-sell via-line-strong to-buy" aria-hidden="true">
+        <span className="absolute -top-1 h-3.5 w-1 -translate-x-1/2 rounded bg-text" style={{ left: `${Math.min(99, Math.max(1, (avg + 1) * 50))}%` }} />
+      </div>
+      <ul className="mt-3 text-sm">
+        {VOTES.map((name, i) => (
+          <li key={name} className="flex justify-between gap-3 border-t border-line/60 py-2">
+            <span>{name}</span>
+            <span className={`num ${v[i] > 0 ? "text-buy" : v[i] < 0 ? "text-sell" : "text-muted"}`}>{v[i] > 0 ? "+1" : v[i] < 0 ? "-1" : "0"}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-sm text-muted">
+        {agrees === false && <span className="text-brass">Most of these disagree with the signal&apos;s own trend, so take extra care. </span>}
+        The signal uses only the first line. In testing, averaging all five didn&apos;t clearly beat it.
+      </p>
+    </div>
+  );
+}
+
 /** Return for the risk taken, side by side. Best Omega first. */
 function RiskTable({ coins }: { coins: Coin[] }) {
   const rows = coins.filter((c) => c.ratios).sort((a, b) => b.ratios!.omega - a.ratios!.omega);
@@ -370,6 +400,7 @@ export function CycleView({ data, onSave }: { data: CycleData | null; onSave: (k
               {coin.symbol !== "BTCUSDT" && <p className="mt-2 text-sm text-muted">The links open the Bitcoin charts from your sheet. {coin.name}&apos;s own numbers are used here.</p>}
             </More>
           )}
+          {coin.votes && <More title={`${coin.name} trend check`}><TrendCheck v={coin.votes} up={coin.up} /></More>}
           <More title="Return for risk, last four years"><RiskTable coins={data.coins} /></More>
           <div className="grid lg:grid-cols-2 lg:gap-8 lg:border-t lg:border-line lg:pt-5">
             <More title="Backtest, 2022 to 2026"><Backtest /></More>

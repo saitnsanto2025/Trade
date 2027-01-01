@@ -4,6 +4,7 @@ import { analyse, RULES_VERSION, type IndicatorKey, type Phase, type Series } fr
 import { PLAN, simulate } from "../lib/cycle/simulate";
 import { peak, ratios, type Ratios } from "../lib/cycle/ratios";
 import { adjustNse, cutSince, highLine, phaseStart, stockSnapshot, toSignal, type Snapshot } from "../lib/cycle/signal";
+import { votes } from "../lib/cycle/trend";
 import { troubled } from "../lib/cycle/troubled";
 import { typicalTurnover } from "../lib/cycle/liquidity";
 import { assemble, blockchainChart, DAY, fearGreed, onChain, prices, type Chain } from "../lib/cycle/sources";
@@ -31,7 +32,7 @@ type Row = {
   phase?: string; score?: number; up?: boolean; since: number; price?: number; asOf?: number; problem?: string;
   indicators: { key: string; value?: number; rank?: number }[]; sources: string[];
   startedAt: number; live?: { weeks: number; plan: number; plain: number };
-  ratios?: Ratios; peak?: { price: number; t: number }; turnover?: number;
+  votes?: number[]; ratios?: Ratios; peak?: { price: number; t: number }; turnover?: number;
   cutSince?: number; note?: string; rules?: number; test?: Snapshot["test"]; history?: { t: number; c: number; p: string }[];
 };
 
@@ -60,6 +61,7 @@ const rowArg = v.object({
   ratios: v.optional(v.object({ days: v.number(), sharpe: v.number(), sortino: v.number(), omega: v.number(), omegaTrim: v.number() })),
   peak: v.optional(v.object({ price: v.number(), t: v.number() })),
   turnover: v.optional(v.number()),
+  votes: v.optional(v.array(v.number())),
 });
 
 function toRow(x: Snapshot, startedAt: number, more: Partial<Row> = {}): Row {
@@ -173,7 +175,7 @@ export const refreshCrypto = internalAction({
         ];
         const used = indicators.filter((x) => x.rank != null).length;
         rows.push(toRow(snap, startedAt, {
-          indicators, sources, note, ratios: ratios(s.close), peak: top,
+          indicators, sources, note, ratios: ratios(s.close), peak: top, votes: votes(s.close)[n - 1] ?? undefined,
           history: s.t.slice(-365).flatMap((t, i) => {
             const j = n - Math.min(365, n) + i;
             const phase = days[j].phase;

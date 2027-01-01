@@ -27,6 +27,16 @@ A lesson idea changes a signal only after it passes a test whose pass mark was w
 | Sharpe, Sortino, Omega for choosing assets | **Added**: "Return for risk" table. Omega is also shown without the ten best days, because extreme gains can bias it |
 | Light leverage in the value zone | Not built. It adds the risk of liquidation, and the tests show no proven timing edge to justify it |
 
+## Medium term: basic trend scoring
+
+| Idea | On the platform |
+| --- | --- |
+| Score several trend indicators +1, -1 or 0 and take a plain average | **Shown** as "Trend check" on each coin. Tested as the signal's trend in three forms and rejected: no form beat luck. Results are in [TREND_TEST.md](TREND_TEST.md) |
+| Check that an indicator predicts returns before trusting it | Done for the five votes in the same file: none is clearly separate from chance on BTC or ETH |
+| Weight all indicators equally | NUPL still counts three times in the valuation score, because that was tested. The trend votes are equal |
+| Fear & Greed carries little information | Agrees with the platform's own test: shown, but it changes no signal |
+| Short selling on -1 | Not built: going short lost money on all four coins in the backtest |
+
 ## Not affected
 
 Deriv signals come from the `mt5` bot. US and NSE stocks have no NUPL, so their scores are unchanged.
